@@ -42,9 +42,11 @@ def test_ranges_are_downloaded_kept_and_refreshed(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setitem(remote._ranges, "goog", [])
     got = []
+    me = threading.current_thread()
 
     def fake_get(url, timeout=None):
-        got.append(url)
+        if threading.current_thread() is me:  # a loader thread left by another test's server isn't ours
+            got.append(url)
         prefixes = GOOG if url.endswith("goog.json") else CLOUD
         return httpx.Response(200, json={"prefixes": [{"ipv6Prefix" if ":" in p else "ipv4Prefix": p} for p in prefixes]})
     monkeypatch.setattr(httpx, "get", fake_get)
