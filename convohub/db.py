@@ -68,6 +68,35 @@ CREATE TABLE IF NOT EXISTS agent_log (
 );
 CREATE INDEX IF NOT EXISTS idx_agent_log_chat ON agent_log(chat_id, id);
 
+-- Work notes between the user's assistants (Gemini, Claude Code...) and the user (worknotes.py, DECISIONS #86).
+CREATE TABLE IF NOT EXISTS work_notes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    author     TEXT NOT NULL,          -- gemini | the assistant's name | user
+    title      TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','done')),
+    reply      TEXT,                   -- short answer when it was marked done
+    done_by    TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- What Gemini (through the online address) changed or ran on this computer, with what undo needs
+-- (remote_access.py, DECISIONS #83).
+CREATE TABLE IF NOT EXISTS gemini_history (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL,          -- write | edit | mkdir | command | start_process
+    title      TEXT NOT NULL,
+    path       TEXT,                   -- the file or folder changed (NULL for commands)
+    preview    TEXT,                   -- JSON: what the approval card showed (diff, command)
+    status     TEXT NOT NULL,          -- done | error | denied
+    approval   TEXT,                   -- asked | auto
+    result     TEXT,
+    undo       TEXT,                   -- JSON: previous-version backup, hash after the change, folders created
+    undone_at  TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 -- Each time a chat was handed off to another AI chat (so the next one can send only what's new).
 CREATE TABLE IF NOT EXISTS handoffs (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

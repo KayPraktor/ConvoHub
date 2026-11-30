@@ -12,6 +12,20 @@ MESSAGES: dict[str, dict[str, str]] = {
     # ---------- web API ----------
     "api.not_found": {"fa": "پیدا نشد.", "en": "Not found."},
     "api.bad_lang": {"fa": "زبان پشتیبانی نمیشه.", "en": "Unsupported language."},
+    "api.bad_window_mode": {"fa": "فقط «پنجره» یا «مرورگر».", "en": "Only “window” or “browser”."},
+    "api.window_unavailable": {
+        "fa": "پنجره‌ی اختصاصی روی این کامپیوتر در دسترس نیست (Microsoft WebView2 لازمه). ConvoHub توی مرورگر باز میشه.",
+        "en": "ConvoHub's own window isn't available on this computer (it needs Microsoft WebView2). "
+              "It opens in the browser.",
+    },
+    "tray.open": {"fa": "باز کردن ConvoHub", "en": "Open ConvoHub"},
+    "tray.browser": {"fa": "باز کردن توی مرورگر", "en": "Open in the browser"},
+    "tray.quit": {"fa": "خاموش کردن ConvoHub", "en": "Quit ConvoHub"},
+    "tray.still_running": {
+        "fa": "ConvoHub هنوز اینجا روشنه تا MCP، افزونه و Gemini کار کنن. برای خاموش کردن، روی این آیکون راست‌کلیک کن.",
+        "en": "ConvoHub is still running here so MCP, the extension and Gemini keep working. "
+              "Right-click this icon to quit.",
+    },
     "api.new_chat_title": {"fa": "گفتگوی جدید", "en": "New chat"},
     "api.no_summary": {"fa": "مدل خلاصه‌ای برنگردوند.", "en": "The model returned no summary."},
     "api.link_timeout": {
@@ -35,7 +49,11 @@ MESSAGES: dict[str, dict[str, str]] = {
         "fa": "متنی منتظر نیست. توی ConvoHub دوباره «بفرست به افزونه» رو بزن.",
         "en": "No text is waiting. In ConvoHub, click “Send to extension” again.",
     },
-    "api.backup_failed": {"fa": "بکاپ گرفته نشد: {error}", "en": "Backup failed: {error}"},
+    "api.login_start_unsupported": {
+        "fa": "روشن شدن خودکار با کامپیوتر فقط روی ویندوز و مک هست.",
+        "en": "Starting with the computer is only available on Windows and macOS.",
+    },
+    "api.backup_failed":{"fa": "بکاپ گرفته نشد: {error}", "en": "Backup failed: {error}"},
     "api.external_server": {
         "fa": "این نسخه از بیرون اجرا شده (مثلاً با uvicorn مستقیم)؛ از همونجا ببندش.",
         "en": "This copy was started from outside (for example, directly with uvicorn); stop it from there.",
@@ -128,6 +146,7 @@ MESSAGES: dict[str, dict[str, str]] = {
 
     "settings.label_allowed": {"fa": "پوشه‌های مجاز", "en": "Allowed folders"},
     "settings.label_skills": {"fa": "پوشه‌های skill", "en": "Skill folders"},
+    "settings.label_remote": {"fa": "پوشه‌های پروژه برای Gemini", "en": "Project folders for Gemini"},
     "settings.not_list": {"fa": "{label} باید لیست باشه.", "en": "{label} must be a list."},
     "settings.path_not_absolute": {
         "fa": "مسیر باید کامل باشه (مثل D:\\Projects\\MyApp): {path}",
@@ -355,4 +374,36 @@ MESSAGES: dict[str, dict[str, str]] = {
     "handoff.kind_text": {"fa": "متن", "en": "text"},
     "handoff.begin": {"fa": "--- شروع {kind} ---", "en": "--- Start: {kind} ---"},
     "handoff.end": {"fa": "--- پایان {kind} ---", "en": "--- End: {kind} ---"},
+    # ---------- undoing Gemini's changes (remote_access.py) ----------
+    "undo.already": {"fa": "این تغییر قبلاً برگردونده شده.", "en": "This change was already undone."},
+    "undo.not_undoable": {"fa": "این یکی قابل برگردوندن نیست.", "en": "This one can't be undone."},
+    "undo.not_empty": {
+        "fa": "پوشه‌ی {path} دیگه خالی نیست، پس برگردونده نمیشه (برگردوندن هیچ‌وقت چیزی پاک نمی‌کنه).",
+        "en": "The folder {path} isn't empty any more, so it isn't removed (undo never deletes anything).",
+    },
+    "undo.changed": {
+        "fa": "فایل {path} بعد از تغییر Gemini دوباره عوض شده. اگه برگردونی، اون تغییرهای بعدی هم برمی‌گردن "
+              "(نسخه‌ی فعلی توی پوشه‌ی پشتیبان نگه داشته میشه).",
+        "en": "The file {path} was changed again after Gemini's change. Undoing also undoes those later changes "
+              "(the current version is kept in the backups folder).",
+    },
+    # ---------- the online address on the user's own domain (remote.py, DECISIONS #84) ----------
+    "remote.bad_host": {
+        "fa": "آدرس درست نیست. فقط اسم دامنه رو بنویس، مثل convohub.example.com",
+        "en": "That address isn't valid. Write just the host name, like convohub.example.com",
+    },
+    "remote.bad_token": {
+        "fa": "این توکن تونل Cloudflare نیست. توکن یه رشته‌ی طولانیه که با eyJ شروع میشه (توی دستور نصب تونل).",
+        "en": "That isn't a Cloudflare tunnel token. The token is a long string starting with eyJ (in the tunnel's install command).",
+    },
+    "remote.fixed_incomplete": {
+        "fa": "برای آدرس ثابت، اول آدرس و توکن تونل رو وارد و ذخیره کن.",
+        "en": "For the fixed address, enter and save the address and the tunnel token first.",
+    },
+    "remote.fixed_failed": {
+        "fa": "تونل Cloudflare به حسابت وصل نشد. توکن رو چک کن (شاید تونل توی Cloudflare پاک شده یا توکن عوض شده)، "
+              "و اینترنت یا VPN رو.",
+        "en": "The Cloudflare tunnel couldn't connect to your account. Check the token (the tunnel may have been "
+              "deleted or its token changed) and your internet or VPN.",
+    },
 }

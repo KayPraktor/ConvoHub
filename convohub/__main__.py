@@ -1,8 +1,10 @@
 """Start ConvoHub (or just open it, if it is already running), or stop it.
 
-    uv run python -m convohub              start the server and open the browser (start.bat does this)
+    uv run python -m convohub              start the server and open ConvoHub (start.bat does this): in its own
+                                           window on Windows (window.py), else in the browser
     pythonw -m convohub                    same, without a console window (the desktop shortcut)
-    python -m convohub --no-browser        don't open the browser
+    python -m convohub --browser           the browser this time, even if the setting says "own window"
+    python -m convohub --no-browser        don't show anything (the window starts hidden in the tray)
     python -m convohub --serve             run the server here and never open the browser
     python -m convohub --stop              stop a running ConvoHub (add --quiet: no message box)
     ConvoHub.exe [--stop] [--quiet]        the same, in the installed Windows app
@@ -159,6 +161,14 @@ def detach_wanted(args: list[str]) -> bool:
     return config.MAC_APP and "--serve" not in args
 
 
+def window_wanted(args: list[str]) -> bool:
+    """True when this process should show ConvoHub in its own window (window.py) rather than the browser."""
+    if "--serve" in args or "--browser" in args or config.MAC_APP:
+        return False
+    from . import window
+    return window.mode() == "window"
+
+
 def start_in_background(open_browser: bool = True, timeout: float = START_TIMEOUT_S) -> bool:
     """Start `<this executable> --serve` as its own background process, wait until it answers, open the browser.
 
@@ -181,8 +191,7 @@ def start_in_background(open_browser: bool = True, timeout: float = START_TIMEOU
     return False
 
 
-def serve(open_browser: bool) -> None:
-    """Run the server in this process until it is shut down."""
+def _make_server():
     import uvicorn
 
     if config.MAC_APP:
@@ -191,6 +200,37 @@ def serve(open_browser: bool) -> None:
     server = uvicorn.Server(uvicorn.Config(app, host=config.HOST, port=config.PORT, log_level="warning",
                                            log_config=None if HEADLESS else uvicorn.config.LOGGING_CONFIG))
     app.state.server = server  # lets /api/shutdown stop it
+    return server
+
+
+def serve_in_window(visible: bool) -> None:
+    """Run the server and ConvoHub's own window (with a tray icon) in this process. See window.py."""
+    from . import window
+    server = _make_server()
+    print(f"ConvoHub running at {URL} in its own window")
+    window.run(server, URL, visible=visible, ready=lambda: running() == "convohub", timeout=START_TIMEOUT_S,
+               on_fail=lambda: _message(t("launcher.start_failed", log=_log_path())))
+
+
+def show_running() -> None:
+    """ConvoHub already runs: show its window (if it has one and the user wants the window), else the browser."""
+    import httpx
+
+    from . import window
+    if window.mode() == "window":
+        try:
+            window.allow_foreground(httpx.get(f"{URL}/api/health", timeout=3).json().get("pid"))
+            r = httpx.post(f"{URL}/api/window/show", timeout=5)
+            if r.status_code == 200 and r.json().get("shown"):
+                return
+        except (httpx.HTTPError, ValueError):
+            pass
+    webbrowser.open(URL)
+
+
+def serve(open_browser: bool) -> None:
+    """Run the server in this process until it is shut down."""
+    server = _make_server()
     if open_browser:
         threading.Thread(target=_open_when_ready, daemon=True).start()
     print(f"ConvoHub running at {URL}  (Ctrl+C or the shut-down button to stop)")
@@ -223,7 +263,7 @@ def main() -> None:
     if state == "convohub":
         # Already running (maybe from the other shortcut or start.bat): don't start a second server.
         if want_browser:
-            webbrowser.open(URL)
+            show_running()
         return
     if state == "other":
         _message(t("launcher.port_other", port=config.PORT))
@@ -236,6 +276,9 @@ def main() -> None:
 
     if detach_wanted(args):
         start_in_background(open_browser=want_browser)
+        return
+    if window_wanted(args):
+        serve_in_window(visible=want_browser)  # --no-browser (start with the computer): hidden in the tray
         return
     serve(open_browser=want_browser)
 

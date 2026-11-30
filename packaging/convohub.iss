@@ -1,12 +1,12 @@
 ; Inno Setup script for ConvoHub-Setup.exe
-; Build (after PyInstaller):  ISCC.exe /DAppVersion=0.4.0 packaging\convohub.iss
+; Build (after PyInstaller):  ISCC.exe /DAppVersion=0.5.0 packaging\convohub.iss
 ;
 ; - Per-user install (no admin rights): %LOCALAPPDATA%\Programs\ConvoHub
 ; - User data lives in %LOCALAPPDATA%\ConvoHub and is never touched by install/update.
 ;   Uninstall asks before deleting it.
 
 #ifndef AppVersion
-  #define AppVersion "0.4.0"
+  #define AppVersion "0.5.0"
 #endif
 
 [Setup]
@@ -52,6 +52,8 @@ Type: filesandordirs; Name: "{app}\_internal"
 [UninstallDelete]
 ; Remove the (by then empty) program folder; user data lives elsewhere and is handled in [Code].
 Type: dirifempty; Name: "{app}"
+; "Start with the computer" (login_start.py) puts this shortcut in the user's Startup folder.
+Type: files; Name: "{userstartup}\ConvoHub.lnk"
 
 [Icons]
 Name: "{autoprograms}\ConvoHub\ConvoHub"; Filename: "{app}\ConvoHub.exe"; WorkingDir: "{app}"

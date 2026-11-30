@@ -339,6 +339,9 @@ def fake_main(monkeypatch):
     calls = []
     monkeypatch.setattr(launcher, "start_in_background", lambda open_browser=True: calls.append(("bg", open_browser)))
     monkeypatch.setattr(launcher, "serve", lambda open_browser: calls.append(("serve", open_browser)))
+    monkeypatch.setattr(launcher, "serve_in_window", lambda visible: calls.append(("window", visible)))
+    from convohub import window
+    monkeypatch.setattr(window, "available", lambda: False)  # the browser path, unless a test turns it on
     return calls
 
 
@@ -355,6 +358,33 @@ def test_main_chooses_where_the_server_runs(fake_main, monkeypatch, mac_app, arg
     monkeypatch.setattr(sys, "argv", ["convohub", *argv])
     launcher.main()
     assert fake_main == [expected]
+
+
+@pytest.mark.parametrize("argv, expected", [
+    ([], ("window", True)),
+    (["--no-browser"], ("window", False)),     # start with the computer: hidden in the tray
+    (["--browser"], ("serve", True)),
+    (["--serve"], ("serve", False)),
+])
+def test_main_opens_its_own_window_where_it_can(fake_main, monkeypatch, argv, expected):
+    from convohub import window
+    monkeypatch.setattr(window, "available", lambda: True)
+    monkeypatch.setattr(config, "MAC_APP", False)
+    monkeypatch.setattr(sys, "argv", ["convohub", *argv])
+    launcher.main()
+    assert fake_main == [expected]
+
+
+def test_second_start_shows_the_running_window(fake_main, monkeypatch):
+    from convohub import window
+    monkeypatch.setattr(window, "available", lambda: True)
+    monkeypatch.setattr(launcher, "running", lambda: "convohub")
+    shown = []
+    monkeypatch.setattr(launcher, "show_running", lambda: shown.append(True))
+    monkeypatch.setattr(config, "MAC_APP", False)
+    monkeypatch.setattr(sys, "argv", ["ConvoHub"])
+    launcher.main()
+    assert shown == [True] and fake_main == []
 
 
 def test_main_only_opens_the_browser_when_already_running(fake_main, monkeypatch):

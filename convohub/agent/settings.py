@@ -10,6 +10,19 @@ DEFAULTS = {
     "skill_folders": [],     # folders that contain skills (<skill>/SKILL.md); read-only for the agent
     "mcp_servers": {},       # same shape as "mcpServers" in Claude Code / Cline configs
     "mcp_always_allow": [],  # "server/tool" names the user chose to "always allow" (no approval card)
+    # The online address (remote.py) may let Gemini read project files: off by default, and only in these
+    # folders (separate from allowed_folders: what goes to Google is chosen on its own). DECISIONS #81.
+    "remote_files": False,     # read files
+    "remote_folders": [],
+    "remote_scope": "folders", # "folders" (remote_folders only) or "computer" (all drives minus protected places)
+    "remote_changes": False,   # create / edit files and folders (never delete)
+    "remote_commands": False,  # run commands, start servers, fetch localhost pages (DECISIONS #82)
+    "remote_notes": False,     # leave work notes for the other assistants, each approved (DECISIONS #86)
+    # The online address itself: "quick" (a new trycloudflare.com address each time) or "fixed" (a named
+    # Cloudflare tunnel on the user's own domain; its token is in the keystore, not here). DECISIONS #84.
+    "remote_mode": "quick",
+    "remote_host": "",         # e.g. convohub.example.com
+    "remote_autostart": False, # fixed mode: turn the address on whenever ConvoHub starts (DECISIONS #85)
 }
 
 
@@ -74,6 +87,23 @@ def validate(new: dict) -> dict:
             if "args" in cfg and not isinstance(cfg["args"], list):
                 raise SettingsError(t("settings.mcp_bad_args", name=name))
         clean["mcp_servers"] = servers
+    if "remote_folders" in new:
+        clean["remote_folders"] = _folders(new["remote_folders"], t("settings.label_remote"))
+    for key in ("remote_files", "remote_changes", "remote_commands", "remote_notes"):
+        if key in new:
+            clean[key] = bool(new[key])
+    if "remote_scope" in new:
+        if new["remote_scope"] not in ("folders", "computer"):
+            raise SettingsError("remote_scope must be 'folders' or 'computer'")
+        clean["remote_scope"] = new["remote_scope"]
+    if "remote_mode" in new:
+        if new["remote_mode"] not in ("quick", "fixed"):
+            raise SettingsError("remote_mode must be 'quick' or 'fixed'")
+        clean["remote_mode"] = new["remote_mode"]
+    if "remote_autostart" in new:
+        clean["remote_autostart"] = bool(new["remote_autostart"])
+    if "remote_host" in new:
+        clean["remote_host"] = str(new["remote_host"] or "")
     if "mcp_always_allow" in new:
         items = new["mcp_always_allow"] or []
         if not isinstance(items, list) or not all(isinstance(x, str) and "/" in x for x in items):

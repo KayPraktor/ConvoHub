@@ -31,6 +31,7 @@ def test_tools_listed(server):
     assert asyncio.run(go()) == {
         "list_conversations", "search_conversations", "read_conversation",
         "add_conversation_text", "add_conversation_from_link", "read_memory",
+        "list_work_notes", "read_work_note", "leave_work_note", "mark_work_note_done",
     }
 
 

@@ -29,41 +29,110 @@
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
   <symbol id="i-memory" viewBox="0 0 24 24"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H19v17H7.5A2.5 2.5 0 0 0 5 21.5z"/><path d="M5 21.5A2.5 2.5 0 0 1 7.5 19H19v3H7.5M9 7h6M9 11h4"/></symbol>
+  <symbol id="i-notes" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></symbol>
   <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
+  <!-- Midnight layout: rail, panel, chat header and composer -->
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.2L4 20l1-4.3A8 8 0 1 1 21 12z"/></symbol>
+  <symbol id="i-checklist" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 3h6v4H9zM9 13.5l2 2 4-4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 2 8l10 5 10-5-10-5zM2 13l10 5 10-5"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM14 6l4 4"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7L20 8.5M20 3.5v5h-5"/></symbol>
+  <symbol id="i-summary" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h10M4 18h7"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
 </svg>
 <div class="app" id="app">
-  <aside class="sidebar">
-    <div class="brand-row">
-      <div class="brand">ConvoHub</div>
-      <span class="brand-tools">
-        <button id="btn-lang" class="icon-btn" type="button" data-i18n="lang.switch" data-i18n-title="lang.switch_title"></button>
-        <button id="btn-theme" class="icon-btn" type="button" data-i18n-title="theme.title"><svg class="ic" aria-hidden="true"><use href="#i-auto"/></svg></button>
-      </span>
-    </div>
-    <button id="btn-new-chat" class="primary" data-i18n="side.new_chat"></button>
-    <button id="btn-import" data-i18n="side.import"></button>
-    <div id="ext-pending" class="ext-pending" hidden></div>
-    <input id="search" type="search" data-i18n-placeholder="side.search_ph" autocomplete="off">
-    <div id="lists" class="lists"></div>
-    <button id="key-warning" class="key-warning" type="button" data-i18n="side.key_warning" hidden></button>
-    <div class="side-footer">
-      <button id="btn-settings" class="ghost" data-i18n-title="side.agent_title"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg><span data-i18n="side.agent"></span></button>
-      <button id="btn-memory" class="ghost" data-i18n-title="side.memory_title"><svg class="ic" aria-hidden="true"><use href="#i-memory"/></svg><span data-i18n="side.memory"></span><span id="memory-badge" class="count-badge" hidden></span></button>
-      <button id="btn-connect" class="ghost" data-i18n-title="side.connect_title"><svg class="ic" aria-hidden="true"><use href="#i-plug"/></svg><span data-i18n="side.connect"></span></button>
-      <button id="btn-key" class="ghost icon-only" data-i18n-title="side.key" data-i18n-aria-label="side.key"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg></button>
-      <button id="btn-backup" class="ghost icon-only" data-i18n-title="side.backup" data-i18n-aria-label="side.backup"><svg class="ic" aria-hidden="true"><use href="#i-archive"/></svg></button>
-      <button id="btn-quit" class="ghost icon-only" data-i18n-title="side.quit" data-i18n-aria-label="side.quit"><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg></button>
-    </div>
-  </aside>
+  <div class="nav" id="nav">
+    <!-- icon rail: sections and app-wide actions -->
+    <nav class="rail" data-i18n-aria-label="rail.label">
+      <div class="logo" aria-hidden="true">C</div>
+      <button id="btn-chats" class="ri on" type="button" aria-current="page" data-i18n-title="rail.chats" data-i18n-aria-label="rail.chats"><svg class="ic" aria-hidden="true"><use href="#i-chat"/></svg></button>
+      <button id="btn-memory" class="ri" type="button" data-i18n-title="side.memory_title" data-i18n-aria-label="side.memory"><svg class="ic" aria-hidden="true"><use href="#i-memory"/></svg><span id="memory-badge" class="ri-badge" hidden></span></button>
+      <button id="btn-notes" class="ri" type="button" data-i18n-title="side.notes_title" data-i18n-aria-label="side.notes"><svg class="ic" aria-hidden="true"><use href="#i-checklist"/></svg><span id="notes-badge" class="ri-badge" hidden></span></button>
+      <button id="btn-connect" class="ri" type="button" data-i18n-title="side.connect_title" data-i18n-aria-label="side.connect"><svg class="ic" aria-hidden="true"><use href="#i-plug"/></svg></button>
+      <button id="btn-settings" class="ri" type="button" data-i18n-title="side.agent_title" data-i18n-aria-label="side.agent"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg></button>
+      <div class="sp"></div>
+      <button id="btn-theme" class="ri" type="button"><svg class="ic" aria-hidden="true"><use href="#i-auto"/></svg></button>
+      <button id="btn-prefs" class="ri" type="button" data-i18n-title="prefs.title_tip" data-i18n-aria-label="prefs.title"><svg class="ic" aria-hidden="true"><use href="#i-gear"/></svg><span id="prefs-badge" class="ri-badge warn" hidden>!</span></button>
+      <button id="btn-quit" class="ri ri-quit" type="button" data-i18n-title="side.quit" data-i18n-aria-label="side.quit"><svg class="ic" aria-hidden="true"><use href="#i-power"/></svg></button>
+    </nav>
+    <!-- panel: new chat, import, search, the lists -->
+    <aside class="sidebar">
+      <div class="ph"><span class="brand">ConvoHub</span><span id="app-version" class="ver mono" dir="ltr"></span></div>
+      <div class="new-row">
+        <button id="btn-new-chat" class="primary" type="button" data-i18n="side.new_chat"></button>
+        <button id="btn-import" type="button" data-i18n-title="side.import_title"><svg class="ic" aria-hidden="true"><use href="#i-import"/></svg><span data-i18n="side.import_short"></span></button>
+      </div>
+      <label class="search-box"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" data-i18n-placeholder="side.search_ph" data-i18n-aria-label="side.search_ph" autocomplete="off"><kbd id="search-kbd" class="kbd mono" dir="ltr">Ctrl K</kbd></label>
+      <div id="ext-pending" class="ext-pending" hidden></div>
+      <div id="lists" class="lists"></div>
+      <button id="key-warning" class="key-warning" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg><span data-i18n="side.key_warning"></span></button>
+    </aside>
+  </div>
   <div class="scrim" id="scrim"></div>
   <div class="main">
     <div class="topbar">
-      <button id="btn-menu" class="icon-btn" type="button" data-i18n-title="top.menu" data-i18n-aria-label="top.menu"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <button id="btn-menu" class="ib" type="button" data-i18n-title="top.menu" data-i18n-aria-label="top.menu"><svg class="ic" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <div class="logo sm" aria-hidden="true">C</div>
       <div class="brand">ConvoHub</div>
     </div>
     <main id="view" class="view"></main>
   </div>
 </div>
+
+<!-- settings: language, theme, OpenRouter key, backups, start with the computer -->
+<dialog id="prefs-dialog">
+  <div class="dialog-body">
+    <h2 data-i18n="prefs.title"></h2>
+    <div class="pref-list">
+      <div class="pref-row">
+        <div class="pref-text"><b data-i18n="prefs.lang"></b><span class="hint" data-i18n="prefs.lang_hint"></span></div>
+        <button id="btn-lang" type="button" data-i18n="lang.switch" data-i18n-title="lang.switch_title"></button>
+      </div>
+      <div class="pref-row">
+        <div class="pref-text"><b data-i18n="prefs.theme"></b><span class="hint" data-i18n="prefs.theme_hint"></span></div>
+        <div class="seg" role="radiogroup" data-i18n-aria-label="prefs.theme">
+          <label><input type="radio" name="pref-theme" value="auto"><span data-i18n="theme.auto"></span></label>
+          <label><input type="radio" name="pref-theme" value="dark"><span data-i18n="theme.dark"></span></label>
+          <label><input type="radio" name="pref-theme" value="light"><span data-i18n="theme.light"></span></label>
+        </div>
+      </div>
+      <div class="pref-row" id="prefs-window-row" hidden>
+        <div class="pref-text"><b data-i18n="prefs.open_in"></b><span class="hint" data-i18n="prefs.open_in_hint"></span></div>
+        <div class="seg" role="radiogroup" data-i18n-aria-label="prefs.open_in">
+          <label><input type="radio" name="pref-open" value="window"><span data-i18n="open_in.window"></span></label>
+          <label><input type="radio" name="pref-open" value="browser"><span data-i18n="open_in.browser"></span></label>
+        </div>
+      </div>
+      <div class="pref-row">
+        <div class="pref-text"><b data-i18n="side.key"></b><span class="hint" id="prefs-key-state"></span></div>
+        <button id="btn-key" type="button"><svg class="ic" aria-hidden="true"><use href="#i-key"/></svg><span data-i18n="prefs.manage"></span></button>
+      </div>
+      <div class="pref-row">
+        <div class="pref-text"><b data-i18n="side.backup"></b><span class="hint" data-i18n="prefs.backup_hint"></span></div>
+        <button id="btn-backup" type="button"><svg class="ic" aria-hidden="true"><use href="#i-archive"/></svg><span data-i18n="prefs.open"></span></button>
+      </div>
+      <div class="pref-row" id="prefs-login-row" hidden>
+        <div class="pref-text"><b data-i18n="prefs.login"></b><span class="hint" data-i18n="prefs.login_hint"></span></div>
+        <label class="switch"><input type="checkbox" id="prefs-login" data-i18n-aria-label="prefs.login"><span aria-hidden="true"></span></label>
+      </div>
+    </div>
+    <div id="prefs-msg" class="hint"></div>
+    <div class="dialog-actions">
+      <button type="button" id="prefs-close" data-i18n="common.close"></button>
+      <span class="sp"></span>
+      <span id="prefs-version" class="hint mono" dir="ltr"></span>
+    </div>
+  </div>
+</dialog>
 
 <!-- import dialog -->
 <dialog id="import-dialog">
@@ -242,6 +311,31 @@
       <div class="rstep" id="rstep-2">
         <div class="rstep-head"><span class="rstep-n" data-i18n="connect.remote.n2"></span><b data-i18n="connect.remote.step2_title"></b><span class="rstep-state" id="rstep-2-state"></span></div>
         <div class="rstep-body">
+          <!-- temporary trycloudflare.com address, or a fixed one on the user's own domain (DECISIONS #84) -->
+          <div class="rfiles-group" id="rfixed-box">
+            <b data-i18n="connect.remote.addr_type"></b>
+            <label class="inline mem-switch"><input type="radio" name="rfixed-mode" value="quick"> <span data-i18n="connect.remote.mode_quick"></span></label>
+            <label class="inline mem-switch"><input type="radio" name="rfixed-mode" value="fixed"> <span data-i18n="connect.remote.mode_fixed"></span></label>
+            <div id="rfixed-fields" class="rfixed-fields" hidden>
+              <p class="hint" id="rfixed-hint"></p>
+              <label class="rfixed-field"><span data-i18n="connect.remote.fixed_host"></span>
+                <input type="text" id="rfixed-host" dir="ltr" spellcheck="false" autocomplete="off" placeholder="convohub.example.com"></label>
+              <label class="rfixed-field"><span data-i18n="connect.remote.fixed_token"></span>
+                <input type="password" id="rfixed-token" dir="ltr" spellcheck="false" autocomplete="off" data-i18n-placeholder="connect.remote.fixed_token_ph"></label>
+              <span class="hint" id="rfixed-token-state"></span>
+              <div class="remote-row">
+                <button type="button" id="rfixed-save" class="primary" data-i18n="common.save"></button>
+                <button type="button" id="rfixed-clear" data-i18n="connect.remote.fixed_clear"></button>
+                <span id="rfixed-msg" class="hint"></span>
+              </div>
+              <div class="rfixed-always">
+                <b data-i18n="connect.remote.always_on"></b>
+                <label class="inline mem-switch"><input type="checkbox" id="rfixed-autostart"> <span data-i18n="connect.remote.autostart"></span></label>
+                <label class="inline mem-switch" id="login-start-row" hidden><input type="checkbox" id="login-start"> <span data-i18n="connect.remote.login_start"></span></label>
+                <p class="hint" data-i18n="connect.remote.always_on_hint"></p>
+              </div>
+            </div>
+          </div>
           <div class="remote-row">
             <button type="button" id="remote-toggle" class="primary" data-i18n="connect.remote.turn_on"></button>
             <span id="remote-state" class="hint"></span>
@@ -262,15 +356,78 @@
             <li data-i18n-html="connect.remote.gemini3"></li>
             <li data-i18n-html="connect.remote.gemini4"></li>
           </ol>
-          <p class="hint" data-i18n="connect.remote.next_time"></p>
+          <p class="hint" id="remote-next-quick" data-i18n="connect.remote.next_time"></p>
+          <div id="remote-next-fixed" hidden>
+            <p class="hint" data-i18n="connect.remote.fixed_next"></p>
+            <div class="remote-row">
+              <button type="button" id="rfixed-new-secret" data-i18n="connect.remote.new_secret"></button>
+              <span class="hint" data-i18n="connect.remote.new_secret_hint"></span>
+            </div>
+          </div>
           <h3 class="remote-calls-title" data-i18n="connect.remote.calls_title"></h3>
           <ul id="remote-calls" class="remote-calls"></ul>
         </div>
         <p class="hint" id="remote-off-hint" data-i18n="connect.remote.off_hint"></p>
       </div>
+
+      <!-- optional: what Gemini may do on this computer (each part off by default; DECISIONS #81, #82) -->
+      <div class="rstep" id="rstep-files">
+        <div class="rstep-head"><span class="rstep-n">+</span><b data-i18n="connect.remote.files_title"></b><span class="rstep-state" id="rfiles-state"></span></div>
+        <div class="rstep-body">
+          <p class="hint" data-i18n-html="connect.remote.files_hint"></p>
+          <div class="rfiles-group">
+            <b data-i18n="connect.remote.where"></b>
+            <label class="inline mem-switch"><input type="radio" name="rfiles-scope" value="folders"> <span data-i18n="connect.remote.scope_folders"></span></label>
+            <textarea id="rfiles-folders" rows="3" dir="ltr" spellcheck="false" data-i18n-placeholder="connect.remote.files_ph"></textarea>
+            <label class="inline mem-switch"><input type="radio" name="rfiles-scope" value="computer"> <span data-i18n="connect.remote.scope_computer"></span></label>
+            <details class="rfiles-protected"><summary data-i18n="connect.remote.protected_title"></summary><p class="hint" data-i18n="connect.remote.protected_hint"></p><pre id="rfiles-protected" dir="ltr"></pre></details>
+          </div>
+          <div class="rfiles-group">
+            <b data-i18n="connect.remote.what"></b>
+            <label class="inline mem-switch"><input type="checkbox" id="rfiles-enabled"> <span data-i18n="connect.remote.files_enable"></span></label>
+            <label class="inline mem-switch"><input type="checkbox" id="rfiles-changes"> <span data-i18n="connect.remote.allow_changes"></span></label>
+            <label class="inline mem-switch"><input type="checkbox" id="rfiles-commands"> <span data-i18n="connect.remote.allow_commands"></span></label>
+            <label class="inline mem-switch"><input type="checkbox" id="rfiles-notes"> <span data-i18n="connect.remote.allow_notes"></span></label>
+            <p class="hint warn-text" data-i18n-html="connect.remote.commands_warn"></p>
+          </div>
+          <div class="remote-row">
+            <button type="button" id="rfiles-save" class="primary" data-i18n="common.save"></button>
+            <span id="rfiles-msg" class="hint"></span>
+          </div>
+          <div class="rfiles-group">
+            <b data-i18n="connect.remote.approval"></b>
+            <select id="rauto-mode">
+              <option value="off" data-i18n="connect.remote.auto_off"></option>
+              <option value="1h" data-i18n="connect.remote.auto_1h"></option>
+              <option value="session" data-i18n="connect.remote.auto_session"></option>
+            </select>
+            <span id="rauto-state" class="hint"></span>
+          </div>
+          <div class="rfiles-group" id="rprocs-box" hidden>
+            <b data-i18n="connect.remote.processes"></b>
+            <ul id="rprocs" class="remote-calls"></ul>
+          </div>
+          <div class="rfiles-group">
+            <b data-i18n="connect.remote.history"></b>
+            <p class="hint" data-i18n="connect.remote.history_hint"></p>
+            <div><button type="button" id="ghistory-open" data-i18n="connect.remote.history_open"></button></div>
+          </div>
+          <p class="hint" data-i18n-html="connect.remote.files_try"></p>
+        </div>
+      </div>
       <div id="remote-error" class="error" hidden></div>
     </section>
     <div class="dialog-actions"><button type="button" id="connect-close" data-i18n="common.close"></button></div>
+  </div>
+</dialog>
+
+<!-- what Gemini did on this computer, with undo (DECISIONS #83) -->
+<dialog id="ghistory-dialog" class="wide">
+  <div class="dialog-body">
+    <h2 data-i18n="ghistory.title"></h2>
+    <p class="hint" id="ghistory-hint"></p>
+    <div id="ghistory-list" class="ghistory-list"></div>
+    <div class="dialog-actions"><button type="button" id="ghistory-close" data-i18n="common.close"></button></div>
   </div>
 </dialog>
 
@@ -301,6 +458,29 @@
       <button type="button" id="ho-ext" data-i18n-title="handoff.ext_title" data-i18n="handoff.ext"></button>
       <button type="button" id="ho-close" data-i18n="common.close"></button>
     </div>
+  </div>
+</dialog>
+
+<!-- work notes between the user's assistants and the user (DECISIONS #86) -->
+<dialog id="notes-dialog" class="wide">
+  <div class="dialog-body">
+    <h2 data-i18n="notes.title"></h2>
+    <p class="hint" data-i18n-html="notes.intro"></p>
+    <div class="notes-filter" role="radiogroup">
+      <label class="inline"><input type="radio" name="notes-show" value="open" checked> <span data-i18n="notes.show_open"></span></label>
+      <label class="inline"><input type="radio" name="notes-show" value="done"> <span data-i18n="notes.show_done"></span></label>
+      <label class="inline"><input type="radio" name="notes-show" value="all"> <span data-i18n="notes.show_all"></span></label>
+    </div>
+    <div id="notes-list" class="notes-list"></div>
+    <details class="notes-new">
+      <summary data-i18n="notes.new"></summary>
+      <form id="notes-add" class="notes-add">
+        <input id="notes-title" type="text" maxlength="200" dir="auto" data-i18n-placeholder="notes.title_ph" autocomplete="off">
+        <textarea id="notes-text" rows="4" dir="auto" data-i18n-placeholder="notes.text_ph"></textarea>
+        <div><button type="submit" class="primary" data-i18n="notes.add"></button></div>
+      </form>
+    </details>
+    <div class="dialog-actions"><button type="button" id="notes-close" data-i18n="common.close"></button></div>
   </div>
 </dialog>
 
@@ -387,6 +567,9 @@
 </dialog>
 
 <datalist id="models-dl"></datalist>
+<!-- Gemini's changes and commands waiting for the user's click (shown on every page) -->
+<div id="gemini-requests" class="gemini-requests" hidden></div>
+
 <script src="/static/i18n.js"></script>
 <script src="/static/locales/html.js"></script>
 <script src="/static/locales/app.js"></script>

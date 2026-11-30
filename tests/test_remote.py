@@ -38,7 +38,7 @@ def served(data):
     calls = []
     secret = "s3cret-token-for-tests"
     port = free_port()
-    server = uvicorn.Server(uvicorn.Config(remote.build_app(secret, lambda n, a: calls.append(n)),
+    server = uvicorn.Server(uvicorn.Config(remote.build_app(secret, lambda n, a, *_: calls.append(n)),
                                           host="127.0.0.1", port=port, log_level="warning", lifespan="on"))
     t = threading.Thread(target=server.run, daemon=True)
     t.start()
@@ -62,7 +62,8 @@ def test_only_read_tools_and_only_with_the_secret(served):
             found = (await c.call_tool("search_conversations", {"query": "freemium"})).structured_content
             return names, mem, found
     names, mem, found = asyncio.run(go())
-    assert names == ["list_conversations", "read_conversation", "read_memory", "search_conversations"]
+    assert names == sorted(["list_conversations", "search_conversations", "read_conversation", "read_memory",
+                            *remote.ALL_LOCAL_TOOLS])
     assert mem["notes"] == ["Approved note."]
     assert found["result"][0]["title"] == "Pricing plan"
     assert calls == ["read_memory", "search_conversations"]

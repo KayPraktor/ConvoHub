@@ -32,10 +32,15 @@ async def lifespan(app: FastAPI):
     except OSError as exc:  # never stop the app over this; the Connect page shows the folder is missing
         print(f"[ConvoHub] copying the browser extension failed: {exc}", file=sys.stderr)
     task = asyncio.create_task(_auto_backup_loop())
+    from . import remote as remote_mod
+    if remote_mod.autostart_wanted():  # "always on" fixed address (DECISIONS #85): in the background, so the
+        asyncio.get_running_loop().run_in_executor(None, remote_mod.remote.start)  # page opens at once
     yield
     task.cancel()
     from .remote import remote
     await asyncio.to_thread(remote.stop)  # the public address never outlives ConvoHub
+    from . import remote_access
+    await asyncio.to_thread(remote_access.stop_all)  # nor do the programs Gemini started
 
 
 app = FastAPI(title="ConvoHub", version=__version__, lifespan=lifespan)

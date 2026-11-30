@@ -1,4 +1,6 @@
-"""The OpenRouter key entered in the UI, stored next to the database but NOT inside it.
+"""Secrets entered in the UI, stored next to the database but NOT inside it: the OpenRouter key, and (for the
+online address's fixed mode, DECISIONS #84) the Cloudflare tunnel token and the secret part of the address.
+Each is a "slot" (file name + Keychain service); the functions default to the OpenRouter key.
 
 - Windows: encrypted with DPAPI (CryptProtectData) in a file next to the database, so only this Windows user
   on this machine can read it; copying the file elsewhere is useless.
@@ -26,6 +28,9 @@ from . import config
 KEY_FILE_NAME = "openrouter.key"
 KEYCHAIN_ACCOUNT = "convohub"
 KEYCHAIN_SERVICE = "ConvoHub OpenRouter key"
+OPENROUTER = (KEY_FILE_NAME, KEYCHAIN_SERVICE)
+TUNNEL_TOKEN = ("tunnel-token.key", "ConvoHub tunnel token")
+REMOTE_SECRET = ("remote-secret.key", "ConvoHub online address secret")
 SECURITY = "/usr/bin/security"
 _TIMEOUT_S = 15
 # What may go into a `security -i` command line inside double quotes: printable ASCII without quotes,
@@ -33,8 +38,8 @@ _TIMEOUT_S = 15
 _KEYCHAIN_SAFE = re.compile(r"^[!#-&(-\[\]-~]+$")
 
 
-def _key_path() -> Path:
-    return config.DB_PATH.parent / KEY_FILE_NAME
+def _key_path(slot: tuple[str, str] = OPENROUTER) -> Path:
+    return config.DB_PATH.parent / slot[0]
 
 
 if sys.platform == "win32":
@@ -87,37 +92,37 @@ def _security(args: list[str], stdin: str | None = None) -> subprocess.Completed
         return None
 
 
-def _keychain_add_command(key: str) -> str:
+def _keychain_add_command(key: str, slot: tuple[str, str] = OPENROUTER) -> str:
     """The `security -i` command line that saves the key (sent on stdin, never as process arguments)."""
-    return (f'add-generic-password -U -a "{KEYCHAIN_ACCOUNT}" -s "{KEYCHAIN_SERVICE}" '
-            f'-l "{KEYCHAIN_SERVICE}" -w "{key}"\n')
+    return (f'add-generic-password -U -a "{KEYCHAIN_ACCOUNT}" -s "{slot[1]}" '
+            f'-l "{slot[1]}" -w "{key}"\n')
 
 
-def _keychain_read() -> str | None:
-    proc = _security(["find-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", KEYCHAIN_SERVICE, "-w"])
+def _keychain_read(slot: tuple[str, str] = OPENROUTER) -> str | None:
+    proc = _security(["find-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", slot[1], "-w"])
     if proc is None or proc.returncode != 0:
         return None
     return proc.stdout.strip() or None
 
 
-def _keychain_save(key: str) -> bool:
+def _keychain_save(key: str, slot: tuple[str, str] = OPENROUTER) -> bool:
     if not _KEYCHAIN_SAFE.match(key):
         return False
-    proc = _security(["-i"], stdin=_keychain_add_command(key))
+    proc = _security(["-i"], stdin=_keychain_add_command(key, slot))
     if proc is None:
         return False
     # `security -i` doesn't reliably report a failed command in its exit code: read it back to be sure.
-    return _keychain_read() == key
+    return _keychain_read(slot) == key
 
 
-def _keychain_delete() -> None:
-    _security(["delete-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", KEYCHAIN_SERVICE])
+def _keychain_delete(slot: tuple[str, str] = OPENROUTER) -> None:
+    _security(["delete-generic-password", "-a", KEYCHAIN_ACCOUNT, "-s", slot[1]])
 
 
 # ---------- the file (Windows: DPAPI-encrypted; elsewhere: private) ----------
 
-def _file_save(key: str) -> None:
-    path = _key_path()
+def _file_save(key: str, slot: tuple[str, str] = OPENROUTER) -> None:
+    path = _key_path(slot)
     path.parent.mkdir(parents=True, exist_ok=True)
     if sys.platform != "win32":
         # Create it private from the start, so the key is never readable by others even for a moment.
@@ -129,8 +134,8 @@ def _file_save(key: str) -> None:
     path.write_bytes(_protect(key.encode("utf-8")))
 
 
-def _file_load() -> str | None:
-    path = _key_path()
+def _file_load(slot: tuple[str, str] = OPENROUTER) -> str | None:
+    path = _key_path(slot)
     if not path.exists():
         return None
     try:
@@ -141,25 +146,25 @@ def _file_load() -> str | None:
 
 # ---------- public API ----------
 
-def save_key(key: str) -> None:
+def save_key(key: str, slot: tuple[str, str] = OPENROUTER) -> None:
     key = key.strip()
-    if _use_keychain() and _keychain_save(key):
-        _key_path().unlink(missing_ok=True)  # an older fallback copy must not shadow the Keychain
+    if _use_keychain() and _keychain_save(key, slot):
+        _key_path(slot).unlink(missing_ok=True)  # an older fallback copy must not shadow the Keychain
         return
-    _file_save(key)
+    _file_save(key, slot)
 
 
-def load_key() -> str | None:
-    found = _file_load()
+def load_key(slot: tuple[str, str] = OPENROUTER) -> str | None:
+    found = _file_load(slot)
     if found or not _use_keychain():
         return found
-    return _keychain_read()
+    return _keychain_read(slot)
 
 
-def delete_key() -> None:
-    _key_path().unlink(missing_ok=True)
+def delete_key(slot: tuple[str, str] = OPENROUTER) -> None:
+    _key_path(slot).unlink(missing_ok=True)
     if _use_keychain():
-        _keychain_delete()
+        _keychain_delete(slot)
 
 
 def mask(key: str | None) -> str | None:

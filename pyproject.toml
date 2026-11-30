@@ -1,6 +1,6 @@
 [project]
 name = "convohub"
-version = "0.4.0"
+version = "0.5.0"
 description = "Personal, local-first library of AI chat conversations, with chat via OpenRouter."
 requires-python = ">=3.13"
 dependencies = [
@@ -12,6 +12,9 @@ dependencies = [
     "playwright>=1.48",
     "fastmcp>=4.1.6",
     "send2trash>=2.1.0",
+    # ConvoHub's own window and tray icon (window.py). Windows only for now; macOS keeps the browser.
+    "pywebview>=6.2; sys_platform == 'win32'",
+    "pystray>=0.19.5; sys_platform == 'win32'",
 ]
 
 [dependency-groups]

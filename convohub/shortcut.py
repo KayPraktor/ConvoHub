@@ -32,6 +32,34 @@ def _ps_quote(s: str) -> str:
     return "'" + str(s).replace("'", "''") + "'"
 
 
+def make_link(dest: Path, target: str, args: str, workdir: Path, icon: Path, description: str) -> Path:
+    """One Windows shortcut (.lnk) at dest, e.g. in the Startup folder (login_start.py).
+
+    Like create(): saved under an ASCII name in a temp folder first (WScript.Shell can't save to a path with
+    non-ANSI characters), then copied into place."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_lnk = Path(tmp) / "convohub-link.lnk"
+        script = "\n".join([
+            "$ws = New-Object -ComObject WScript.Shell",
+            f"$s = $ws.CreateShortcut({_ps_quote(tmp_lnk)})",
+            f"$s.TargetPath = {_ps_quote(target)}",
+            f"$s.Arguments = {_ps_quote(args)}",
+            f"$s.WorkingDirectory = {_ps_quote(workdir)}",
+            f"$s.IconLocation = {_ps_quote(str(icon) + ',0')}",
+            f"$s.Description = {_ps_quote(description)}",
+            "$s.Save()",
+        ])
+        encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+        out = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                             capture_output=True, text=True, encoding="utf-8",
+                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if out.returncode != 0 or not tmp_lnk.exists():
+            raise OSError(t("shortcut.failed", error=out.stderr.strip()[:300]))
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(tmp_lnk, dest)
+    return dest
+
+
 def stop_names() -> set[str]:
     """The stop shortcut's name in every language (to replace the old one after a language change)."""
     return {t("shortcut.stop_name", lang=lang) for lang in i18n.LANGS}

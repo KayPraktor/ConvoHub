@@ -55,9 +55,10 @@ You think things through with Gemini, write with ChatGPT and code with Claude Co
 | 💬 **Chat** | Pick any OpenRouter model · tick the conversations to use as references · see the estimated tokens and cost before sending |
 | 📤 **Handoff** | Take a chat you continued here back to the original Gemini/ChatGPT/Claude/Grok chat (only the new part), or on to another chatbot (with its background). Full text or a model-written brief · copy, `.md` file, or the extension puts it into the message box and you press Send |
 | 🧠 **Memory** | Short notes about you and your work (role, projects, how you like answers) that every model sees, so you don't repeat yourself. Add them yourself, pull candidates from an imported conversation, or approve what a model suggests mid-chat; nothing is saved without you. On/off globally and per chat |
+| 📌 **Work notes** | A board your assistants share with you: the advisor in Gemini leaves “we decided X, build Y” (you approve it), Claude Code reads it over MCP, does it and marks it done with a reply, and can leave questions back |
 | 🧑‍⚖️ **Multi-model** | Ask several models at once, then let another model sum up where they agree and disagree |
 | 🛠️ **Agent mode** | The model can browse and read files in folders you allow. Writing, running commands and deleting always ask you first |
-| 🔌 **Integrations** | MCP server for Claude Code and others · an optional, temporary, read-only `https://` address for cloud MCP clients such as Gemini (via a Cloudflare quick tunnel) · your own MCP servers and skills inside agent mode |
+| 🔌 **Integrations** | MCP server for Claude Code and others · an optional `https://` address for cloud MCP clients such as Gemini (a temporary Cloudflare quick tunnel, or a fixed address on your own domain), through which Gemini can read your library and, if you allow it, work on your computer with your approval · your own MCP servers and skills inside agent mode |
 | 💾 **Housekeeping** | Daily automatic backups · light, dark and auto themes |
 
 ## Install
@@ -66,10 +67,12 @@ You think things through with Gemini, write with ChatGPT and code with Claude Co
 
 No Python or other tools needed.
 
-1. Download **`ConvoHub-Setup.exe`** (~55 MB) from the [latest release](https://github.com/KayPraktor/ConvoHub/releases/latest).
+1. Download **`ConvoHub-Setup.exe`** (~60 MB) from the [latest release](https://github.com/KayPraktor/ConvoHub/releases/latest).
 2. Run it. Windows will probably say **"Windows protected your PC"** — that's expected ([why?](#why-does-windows-warn-about-an-unknown-publisher)). Click **More info → Run anyway**.
 3. Click through the wizard. It installs for your user only, needs no admin rights, and adds a desktop and Start-menu icon.
-4. Open ConvoHub. It opens in your browser at `http://127.0.0.1:28765` and asks for your [OpenRouter key](#openrouter-key) first.
+4. Open ConvoHub. It opens in its own window and asks for your [OpenRouter key](#openrouter-key) first.
+   - Closing the window keeps ConvoHub running next to the Windows clock (MCP, the extension and Gemini still work). Right-click that icon to open it in the browser or quit.
+   - Prefer the browser? Settings → *Open ConvoHub in* → *Browser* (it lives at `http://127.0.0.1:28765`).
 
 - **Update:** install the new `ConvoHub-Setup.exe` over the old one. Your library and settings stay.
 - **Uninstall:** Settings → Apps → ConvoHub → Uninstall. It asks whether to delete your data too (library, backups, key); the default is *No*.
@@ -183,6 +186,8 @@ Then ask Claude Code something like *"Read my advisor conversation from the Conv
 | `read_conversation` | Read the full text page by page, or just the summary |
 | `add_conversation_text` | Add a conversation from text |
 | `read_memory` | Your memory notes (read-only) |
+| `list_work_notes` / `read_work_note` | Work notes your assistants left for each other |
+| `leave_work_note` / `mark_work_note_done` | Leave a note, or mark one done with a short reply |
 | `add_conversation_from_link` | Import from a share link |
 
 Full guide: [docs/MCP_SETUP.md](docs/MCP_SETUP.md) · فارسی: [docs/fa/MCP_SETUP.md](docs/fa/MCP_SETUP.md)
@@ -204,7 +209,7 @@ Full guide: [docs/MCP_SETUP.md](docs/MCP_SETUP.md) · فارسی: [docs/fa/MCP_S
 > A command you approve in agent mode (PowerShell on Windows, your shell — usually zsh — on a Mac) is **not** limited to the allowed folders. It runs with your user account's full permissions on the **whole system**. Read the command before you approve it.
 
 - 🧾 **Imported text is data, not instructions.** If a conversation or file says "do X", the model is told not to act on it, and nothing changes on your system without your approval anyway.
-- 🌐 **The online address (off by default).** If you switch on Connect → "Gemini and online services", a read-only MCP server becomes reachable from the internet through a temporary Cloudflare address with a secret key in it. While it's on, anyone with that address can read your library and memory (nothing can be changed), and whatever Gemini reads goes to Google. The address and key change every time, and it switches off when ConvoHub closes. If the Cloudflare tunnel tool (cloudflared) is missing, ConvoHub can install it with one click from Cloudflare's official GitHub release, after checking its digital signature.
+- 🌐 **The online address (off by default).** If you switch on Connect → "Gemini and online services", an MCP server becomes reachable from the internet through a Cloudflare address with a secret key in it. While it's on, anyone with that address can read your library, memory and work notes, and whatever Gemini reads goes to Google. Optionally, under **Gemini's access to this computer** (each part off by default), Gemini can also work on your computer from its own chat: **read** files, **create and edit** files and folders (it is never given a delete tool), **run commands**, start servers and look at `localhost` pages (as text or as a picture, with the page's JavaScript errors), and **leave work notes** for your other assistants. You choose where: only folders you list, or the whole computer minus protected places (system and program folders, app data and browser profiles, SSH keys, ConvoHub's own data and code). Every change, command and note shows an approval card in ConvoHub and runs only when you click **Allow**, unless you switch on automatic mode for an hour or until ConvoHub closes (it is always off when ConvoHub starts). Everything Gemini did is listed under **History and undo**: an edited file can get its previous version back, and a file Gemini created is moved to a backups folder, never deleted. Commands aren't limited to folders and run with your account's full rights, so read them before you approve; everything Gemini reads, and every command's output, goes to Google. The address is **temporary** by default (a new address and key each time), or **fixed** on your own domain through a named Cloudflare tunnel you create once (its token is stored encrypted, like your OpenRouter key; the key in the address stays until you change it). It switches off when ConvoHub closes, unless you chose "always available" for the fixed address, which turns it on again with ConvoHub. If the Cloudflare tunnel tool (cloudflared) is missing, ConvoHub can install it with one click from Cloudflare's official GitHub release, after checking its digital signature.
 - 🧩 **The extension** reads only the text of the chat page you have open. It never reads or stores cookies, passwords or tokens, and ConvoHub accepts only the extension you paired.
 - 🔗 **Share links** are visible to anyone who has them. Once imported, delete the link on the original site if you don't need it.
 

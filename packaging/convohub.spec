@@ -17,8 +17,17 @@ for pkg in ("fastmcp", "mcp", "send2trash"):
     binaries += collect_dynamic_libs(pkg)
     hiddenimports += collect_submodules(pkg, filter=_skip)
 
+# ConvoHub's own window (window.py): pywebview (its JS and the WebView2 DLLs in webview/lib), pythonnet, and
+# the tray icon. Only the Windows backends: the Cocoa/GTK/Qt ones would pull in toolkits we don't ship.
+datas += collect_data_files("webview")
+binaries += collect_dynamic_libs("webview")
+hiddenimports += collect_submodules("webview", filter=lambda n: not any(
+    n.startswith(f"webview.platforms.{p}") for p in ("cocoa", "gtk", "qt", "android", "cef")))
+hiddenimports += ["clr", "clr_loader", "pythonnet", "pystray._win32", "PIL.IcoImagePlugin"]
+datas += collect_data_files("pythonnet") + collect_data_files("clr_loader")
+
 common = dict(pathex=[str(ROOT)], binaries=binaries, datas=datas, hiddenimports=hiddenimports,
-              excludes=["tkinter", "pytest", "IPython", "matplotlib", "numpy"], noarchive=False)
+              excludes=["tkinter", "pytest", "IPython", "matplotlib", "numpy", "PyQt5", "PyQt6", "PySide2", "PySide6", "gi"], noarchive=False)
 
 app_a = Analysis([str(ROOT / "packaging" / "run_app.py")], **common)
 mcp_a = Analysis([str(ROOT / "packaging" / "run_mcp.py")], **common)

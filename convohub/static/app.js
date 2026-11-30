@@ -6,6 +6,7 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const el = (tag, attrs = {}, ...children) => {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
     if (k === "class") e.className = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v === true ? "" : v);
@@ -56,6 +57,71 @@ function fmtDate(s) {
   if (!s) return "";
   const d = new Date(s.replace(" ", "T") + "Z");
   return d.toLocaleString(I18N.locale, { dateStyle: "medium", timeStyle: "short" });
+}
+
+// Short date for the list: the time for today, else day and month.
+function fmtShortDate(s) {
+  if (!s) return "";
+  const d = new Date(s.replace(" ", "T") + "Z");
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString(I18N.locale, { hour: "2-digit", minute: "2-digit" })
+    : d.toLocaleDateString(I18N.locale, { month: "short", day: "numeric" });
+}
+
+// 2140 -> "2.1k" (technical numbers stay in Latin digits, like model ids).
+function fmtK(n) {
+  n = Number(n || 0);
+  if (n < 1000) return String(n);
+  const k = n / 1000;
+  return (k < 100 ? k.toFixed(1).replace(/\.0$/, "") : Math.round(k)) + "k";
+}
+
+// Model id in monospace, isolated from the surrounding (maybe right-to-left) text.
+const monoEl = (text, cls = "") => el("span", { class: `mono ${cls}`.trim(), dir: "ltr" }, text);
+
+// The "who" line above an answer: a small avatar and the model id.
+function whoEl(model) {
+  const name = String(model || "").split("/").pop() || "?";
+  return el("div", { class: "who" }, el("span", { class: "av", "aria-hidden": "true" }, name[0].toUpperCase()), monoEl(model));
+}
+
+// A small "⋯" menu. items: {icon, label, onclick, danger} objects, "sep" for a line, null to skip.
+function dotsMenu(items) {
+  const menu = el("div", { class: "menu", role: "menu", hidden: true });
+  const btn = el("button", {
+    class: "ib", type: "button", title: t("menu.more"), "aria-label": t("menu.more"), "aria-haspopup": "menu", "aria-expanded": "false",
+  }, icon("dots"));
+  const wrap = el("div", { class: "menu-wrap" }, btn, menu);
+  const outside = (e) => { if (!wrap.contains(e.target)) close(); };
+  const onKey = (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); close(); btn.focus(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const all = [...menu.querySelectorAll("button")];
+    const i = all.indexOf(document.activeElement);
+    all[(i + (e.key === "ArrowDown" ? 1 : all.length - 1)) % all.length]?.focus();
+  };
+  function close() {
+    menu.hidden = true;
+    btn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside, true);
+    document.removeEventListener("keydown", onKey, true);
+  }
+  for (const it of items) {
+    if (!it) continue;
+    if (it === "sep") { menu.append(el("hr")); continue; }
+    menu.append(el("button", { type: "button", role: "menuitem", class: it.danger ? "danger" : null,
+      onclick: (e) => { close(); it.onclick(e); } }, icon(it.icon), it.label));
+  }
+  btn.addEventListener("click", () => {
+    if (!menu.hidden) { close(); return; }
+    menu.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", onKey, true);
+    menu.querySelector("button")?.focus();
+  });
+  return wrap;
 }
 
 function fmtCost(usd) {
@@ -185,22 +251,31 @@ function renderList(items, isSearch) {
   const chats = items.filter((c) => c.source === "native");
   const convs = items.filter((c) => c.source !== "native");
   const item = (c) => {
+    const native = c.source === "native";
+    const open = () => (native ? openChat(c.id) : openConversation(c.id));
     const del = el("button", {
-      class: "item-del", type: "button", title: t("common.delete"),
+      class: "item-del", type: "button", title: t("common.delete"), "aria-label": t("common.delete"),
       onclick: (e) => { e.stopPropagation(); deleteConv(c).catch(showFatal); },
     }, icon("trash"));
-    const li = el("li", { onclick: () => (c.source === "native" ? openChat(c.id) : openConversation(c.id)) },
+    const size = c.chars < 1000 ? t("list.chars", { n: fa(c.chars) }) : t("list.chars_k", { n: fa(Math.round(c.chars / 1000)) });
+    // chats: the model in monospace and the date; library: the source, the size, and whether it has a summary
+    const meta = native
+      ? [c.model ? monoEl(c.model) : null, c.model ? el("span", { "aria-hidden": "true" }, "·") : null, el("span", {}, fmtShortDate(c.updated_at))]
+      : [badge(c.source), el("span", {}, size), c.has_summary ? el("span", { "aria-hidden": "true" }, "·") : null,
+         c.has_summary ? el("span", {}, t("list.has_summary")) : null];
+    const li = el("li", { tabindex: "0", onclick: open, onkeydown: (e) => { if (e.key === "Enter" && e.target === e.currentTarget) open(); } },
       el("span", { class: "item-title", title: c.title, dir: "auto" }, c.title),
-      el("span", { class: "item-meta" },
-        c.source !== "native" ? badge(c.source) : null,
-        c.source !== "native" ? (c.chars < 1000 ? t("list.chars", { n: fa(c.chars) }) : t("list.chars_k", { n: fa(Math.round(c.chars / 1000)) })) : fmtDate(c.updated_at)),
+      el("span", { class: "item-meta" }, ...meta),
       c.snippet ? el("span", { class: "snippet" }, c.snippet) : null,
       del);
-    if (state.current && state.current.id === c.id) li.classList.add("active");
+    if (state.current && state.current.id === c.id) {
+      li.classList.add("active");
+      li.setAttribute("aria-current", "true");
+    }
     return li;
   };
   const section = (title, arr, empty) => {
-    lists.append(el("h3", {}, title));
+    lists.append(el("h3", {}, el("span", {}, title), arr.length ? el("span", { class: "count" }, fa(arr.length)) : null));
     lists.append(arr.length ? el("ul", {}, arr.map(item)) : empty);
   };
   if (isSearch && !items.length) {
@@ -220,9 +295,10 @@ function showWelcome() {
   const hasLibrary = state.conversations.some((c) => c.source !== "native");
   const hasChat = state.conversations.some((c) => c.source === "native");
   const hasKey = state.keySet;
-  const step = (n, title, text, done) => el("li", {},
+  const step = (n, title, text, done) => el("li", { class: done ? "done" : null },
     el("span", { class: "n" }, done ? "✓" : fa(n)), el("div", {}, el("b", {}, title), el("span", {}, text)));
   $("#view").replaceChildren(el("div", { class: "scroll" }, el("div", { class: "welcome" },
+    el("div", { class: "logo", "aria-hidden": "true" }, "C"),
     el("h2", {}, t("welcome.hello")),
     el("p", {}, t("welcome.lead")),
     el("ol", { class: "steps" },
@@ -259,41 +335,44 @@ async function openConversation(id) {
   const view = $("#view");
   view.innerHTML = "";
 
-  const title = el("h1", { title: t("common.click_to_rename"), onclick: () => renameConv(conv) }, conv.title);
+  const title = el("h1", { title: t("common.click_to_rename"), dir: "auto", onclick: () => renameConv(conv) }, conv.title);
   const actions = el("div", { class: "actions" },
-    el("button", { class: "primary", onclick: () => newChat([{ id: conv.id, use_summary: false }]) }, t("conv.chat_with")),
-    el("button", { onclick: () => renameConv(conv) }, t("common.rename")),
-    conv.import_method === "link" ? el("button", { onclick: (e) => refreshLink(conv, e.target) }, t("conv.reread")) : null,
-    el("button", { onclick: (e) => summarize(conv, e.target) }, conv.summary ? t("conv.resummarize") : t("conv.summarize")),
-    el("button", { onclick: (e) => extractMemory(conv, e.currentTarget), title: t("conv.memory_title") },
+    el("button", { class: "primary", type: "button", onclick: () => newChat([{ id: conv.id, use_summary: false }]) }, icon("chat"), t("conv.chat_with")),
+    conv.import_method === "link" ? el("button", { type: "button", onclick: (e) => refreshLink(conv, e.currentTarget) }, icon("refresh"), t("conv.reread")) : null,
+    el("button", { type: "button", onclick: (e) => summarize(conv, e.currentTarget) }, icon("summary"), conv.summary ? t("conv.resummarize") : t("conv.summarize")),
+    el("button", { type: "button", onclick: (e) => extractMemory(conv, e.currentTarget), title: t("conv.memory_title") },
       icon("memory"), t("conv.memory_btn")),
-    el("button", { class: "danger", onclick: () => deleteConv(conv) }, t("common.delete")));
+    dotsMenu([
+      { icon: "edit", label: t("common.rename"), onclick: () => renameConv(conv) },
+      "sep",
+      { icon: "trash", label: t("common.delete"), danger: true, onclick: () => deleteConv(conv) },
+    ]));
 
   const meta = el("div", { class: "meta" },
-    badge(conv.source),
     t("conv.meta_import", { method: METHOD_NAMES[conv.import_method] || conv.import_method, date: fmtDate(conv.created_at) }),
     conv.updated_at !== conv.created_at ? t("conv.meta_updated", { date: fmtDate(conv.updated_at) }) : "",
     t("conv.meta_size", { chars: fa(conv.raw_text.length), tokens: fa(conv.tokens) }),
     conv.source_url ? el("div", { dir: "ltr" }, el("a", { href: conv.source_url, target: "_blank", rel: "noreferrer" }, conv.source_url)) : null);
 
-  const body = el("div", { class: "scroll" }, meta);
+  const inner = el("div", { class: "conv-body" }, meta);
   if (conv.import_method === "link") {
-    body.append(el("div", { class: "notice" },
+    inner.append(el("div", { class: "notice" },
       t("conv.link_notice")));
   }
   if (conv.import_method === "extension") {
-    body.append(el("div", { class: "meta" }, t("conv.ext_note")));
+    inner.append(el("div", { class: "meta" }, t("conv.ext_note")));
   }
   if (conv.summary) {
     const det = el("details", { class: "summary" },
       el("summary", {}, t("conv.summary_head", { tokens: fa(conv.summary_tokens), model: conv.summary_model })),
       el("div", { class: "msg" }));
     det.lastChild.innerHTML = renderMarkdown(conv.summary);
-    body.append(det);
+    inner.append(det);
   }
-  body.append(el("div", { class: "transcript" }, conv.raw_text));
+  inner.append(el("div", { class: "transcript" }, conv.raw_text));
 
-  view.append(el("div", { class: "view-header" }, title, actions), body);
+  view.append(el("div", { class: "view-header" }, title, badge(conv.source), el("div", { class: "sp" }), actions),
+    el("div", { class: "scroll" }, inner));
 }
 
 async function renameConv(conv) {
@@ -378,17 +457,31 @@ async function openChat(id) {
   const view = $("#view");
   view.innerHTML = "";
 
+  // ---------- model: a pill in the composer; the header chip shows it ----------
   const modelInput = el("input", {
-    type: "text", list: "models-dl", placeholder: t("chat.model_placeholder"),
-    value: store.get("model") || chat.model || "", spellcheck: "false",
+    type: "text", list: "models-dl", placeholder: t("chat.model_placeholder"), "aria-label": t("chat.model_label"),
+    title: t("chat.model_label"), value: store.get("model") || chat.model || "", spellcheck: "false", autocomplete: "off",
   });
+  const modelChipText = monoEl("");
+  const modelLed = el("span", { class: "led", "aria-hidden": "true" });
+  const modelChip = el("button", { class: "chip", type: "button", title: t("chat.model_chip_title"),
+    onclick: () => { modelInput.focus(); modelInput.select(); } }, modelLed, modelChipText);
+  const syncModelChip = () => {
+    const v = modelInput.value.trim();
+    modelChipText.textContent = v || t("chat.no_model");
+    modelChipText.classList.toggle("mono", !!v); // a model id is mono; the "no model" words are normal text
+    modelChipText.dir = v ? "ltr" : "auto";
+    modelLed.classList.toggle("off", !v || !state.keySet);
+  };
+  syncModelChip();
+  modelInput.addEventListener("input", syncModelChip);
   modelInput.addEventListener("change", () => {
     const v = modelInput.value.trim();
     if (v) store.set("model", v);
     updateEstimate();
   });
 
-  const titleEl = el("h1", { title: t("common.click_to_rename"), onclick: () => renameConv(chat) }, chat.title);
+  const titleEl = el("h1", { title: t("common.click_to_rename"), dir: "auto", onclick: () => renameConv(chat) }, chat.title);
 
   // Agent mode is remembered per chat in this browser.
   const agentKey = `agent:${id}`;
@@ -396,7 +489,8 @@ async function openChat(id) {
   const agentToggle = el("input", {
     type: "checkbox", id: `agent-${id}`, checked: (store.get(agentKey) ?? store.get("agent:last")) === "1",
   });
-  const agentWarn = el("span", { class: "agent-warn" });
+  const agentPill = el("label", { class: "cpill", title: t("chat.agent_title") }, agentToggle, icon("sliders"), t("chat.agent_mode"));
+  const agentWarn = el("div", { class: "agent-warn", role: "status" });
   const refreshAgentWarn = async () => {
     agentWarn.textContent = "";
     if (!agentToggle.checked) return;
@@ -425,40 +519,36 @@ async function openChat(id) {
     store.set(memKey, memoryToggle.checked ? "1" : "0");
     updateEstimate();
   });
+  const memPill = el("label", { class: "cpill", title: t("chat.memory_title") }, memoryToggle, icon("memory"), t("chat.memory"));
 
-  const header = el("div", { class: "view-header" },
-    titleEl,
-    el("div", { class: "model-picker" }, modelInput),
-    el("label", { class: "agent-toggle", for: `agent-${id}`, title: t("chat.agent_title") },
-      agentToggle, t("chat.agent_mode")),
-    el("label", { class: "memory-toggle", for: `mem-${id}`, title: t("chat.memory_title") },
-      memoryToggle, t("chat.memory")),
-    agentWarn,
-    el("div", { class: "actions" },
-      el("button", { onclick: () => openHandoff(id, () => modelInput.value.trim()), title: t("chat.handoff_title") }, icon("share"), t("chat.handoff")),
-      el("button", { onclick: () => showAgentLog(id) }, t("chat.agent_log")),
-      el("button", { class: "danger", onclick: () => deleteConv(chat) }, t("common.delete"))));
-  header.classList.toggle("agent-on", agentToggle.checked);
-  refreshAgentWarn();
-
-  const contextBar = el("div", { class: "context-bar" });
+  // ---------- references: chips in the composer, a count in the header ----------
+  let currentContext = context;
+  const refsChip = el("button", { class: "chip", type: "button", title: t("chat.pick_refs_title"),
+    onclick: () => pickContext(currentContext) });
+  const refsRow = el("div", { class: "refs" });
   const renderContext = (items) => {
-    contextBar.innerHTML = "";
-    contextBar.append(el("span", {}, t("chat.refs")));
-    if (!items.length) contextBar.append(el("span", { class: "hint" }, t("chat.refs_none")));
+    refsChip.textContent = items.length ? tn("chat.refs_count", items.length) : t("chat.refs_zero");
+    refsRow.replaceChildren();
     for (const it of items) {
-      const sel = el("select", { title: t("chat.ref_mode_title") },
-        el("option", { value: "0" }, t("chat.ref_full")),
-        el("option", { value: "1", disabled: !it.has_summary }, it.has_summary ? t("chat.ref_summary") : t("chat.ref_summary_none")));
-      sel.value = it.use_summary ? "1" : "0";
-      sel.addEventListener("change", () => {
-        it.use_summary = sel.value === "1";
+      // full text or summary: a small toggle inside the chip (only when a summary exists)
+      const canSummary = it.has_summary || it.use_summary;
+      const mode = el("button", {
+        type: "button", class: "ref-mode" + (it.use_summary ? " sum" : ""), disabled: !canSummary,
+        title: canSummary ? t("chat.ref_mode_title") : t("chat.ref_summary_none"),
+      }, it.use_summary ? t("chat.ref_summary") : t("chat.ref_full"));
+      mode.addEventListener("click", () => {
+        it.use_summary = !it.use_summary;
         saveContext(items);
       });
-      contextBar.append(el("span", { class: "chip" }, badge(it.source), it.title, sel,
-        el("button", { class: "link", title: t("common.remove"), onclick: () => saveContext(items.filter((x) => x !== it)) }, "×")));
+      refsRow.append(el("span", { class: "ref" },
+        badge(it.source),
+        el("span", { class: "ref-title", dir: "auto", title: it.title }, it.title),
+        mode,
+        el("button", { type: "button", class: "ref-x", title: t("common.remove"), "aria-label": t("chat.ref_remove", { title: it.title }),
+          onclick: () => saveContext(items.filter((x) => x !== it)) }, icon("x"))));
     }
-    contextBar.append(el("button", { onclick: () => pickContext(items) }, t("chat.pick_refs")));
+    refsRow.append(el("button", { type: "button", class: "ref add", title: t("chat.pick_refs_title"),
+      onclick: () => pickContext(currentContext) }, icon("plus"), t("chat.add_ref")));
   };
   const saveContext = async (items) => {
     const res = await api(`/chats/${id}/context`, {
@@ -468,7 +558,6 @@ async function openChat(id) {
     renderContext(currentContext);
     updateEstimate();
   };
-  let currentContext = context;
   renderContext(currentContext);
 
   const pickContext = (items) => {
@@ -485,7 +574,7 @@ async function openChat(id) {
         cb.addEventListener("change", () => {
           cb.checked ? chosen.set(c.id, { id: c.id, use_summary: false }) : chosen.delete(c.id);
         });
-        list.append(el("li", {}, cb, el("label", { for: `ctx-${c.id}` }, badge(c.source), c.title)));
+        list.append(el("li", {}, cb, el("label", { for: `ctx-${c.id}` }, badge(c.source), el("span", { dir: "auto" }, c.title))));
       }
       if (!list.children.length) list.append(el("li", { class: "hint" }, t("chat.pick_empty")));
     };
@@ -497,6 +586,22 @@ async function openChat(id) {
     dlg.showModal();
   };
 
+  // ---------- header: one row ----------
+  const header = el("div", { class: "view-header" },
+    titleEl, modelChip, refsChip,
+    el("div", { class: "sp" }),
+    el("button", { class: "ib", type: "button", title: t("chat.handoff_title"), "aria-label": t("chat.handoff"),
+      onclick: () => openHandoff(id, () => modelInput.value.trim()) }, icon("share")),
+    dotsMenu([
+      { icon: "edit", label: t("common.rename"), onclick: () => renameConv(chat) },
+      { icon: "list", label: t("chat.agent_log"), onclick: () => showAgentLog(id) },
+      "sep",
+      { icon: "trash", label: t("common.delete"), danger: true, onclick: () => deleteConv(chat) },
+    ]));
+  header.classList.toggle("agent-on", agentToggle.checked);
+  refreshAgentWarn();
+
+  // ---------- messages ----------
   const list = el("div", { class: "messages" });
   const scroller = el("div", { class: "scroll" }, list);
   for (let i = 0; i < messages.length; i++) {
@@ -511,18 +616,33 @@ async function openChat(id) {
     }
   }
   if (!messages.length) {
+    const tip = (n, text) => el("div", { class: "tip" }, el("span", { class: "n", dir: "ltr" }, n), el("span", {}, text));
     list.append(el("div", { class: "chat-empty empty" },
       el("h3", {}, t("chat.empty_title")),
       el("div", {}, t("chat.empty_text")),
       el("div", { class: "tips" },
-        el("div", { class: "tip" }, t("chat.tip1")),
-        el("div", { class: "tip" }, t("chat.tip2")),
-        el("div", { class: "tip" }, t("chat.tip3")))));
+        tip("01", t("chat.tip1")),
+        tip("02", t("chat.tip2")),
+        tip("03", t("chat.tip3")))));
   }
 
-  const input = el("textarea", { rows: 3, placeholder: t("chat.input_placeholder") });
-  const sendBtn = el("button", { class: "primary" }, t("chat.send"));
-  const estimateLine = el("div", { class: "estimate" });
+  // ---------- composer ----------
+  const input = el("textarea", { rows: 2, placeholder: t("chat.input_placeholder"), "aria-label": t("chat.input_label"), dir: "auto" });
+  const autoGrow = () => {
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight + 2, 300) + "px";
+  };
+  input.addEventListener("input", autoGrow);
+  const sendBtn = el("button", { class: "send", type: "button" });
+  const setSending = (on) => {
+    sendBtn.classList.toggle("stop", on);
+    sendBtn.replaceChildren(icon(on ? "stop" : "send"));
+    sendBtn.title = on ? t("chat.stop") : t("chat.send_title");
+    sendBtn.setAttribute("aria-label", on ? t("chat.stop") : t("chat.send"));
+  };
+  setSending(false);
+  const estimateLine = el("span", { class: "est" });
+  const multiPill = el("button", { class: "cpill", type: "button", title: t("panel.add_first") });
 
   let estTimer;
   let estSeq = 0;
@@ -536,18 +656,27 @@ async function openChat(id) {
           json: { draft: input.value, model: modelInput.value.trim() || null, models: panelCfg.extra, memory: memoryToggle.checked },
         });
         if (seq !== estSeq) return; // a newer estimate is on its way
+        // the full breakdown goes into the tooltip; the line itself stays short
         const parts = [t("est.input", { tokens: fa(est.total_tokens) })];
         if (est.system_tokens > 500) parts.push(t("est.breakdown", { refs: fa(est.system_tokens - (est.memory_tokens || 0)), history: fa(est.history_tokens) }));
         if (est.memory_notes) parts.push(tn("est.memory", est.memory_notes, { tokens: fa(est.memory_tokens) }));
         if (est.models_count) parts.push(t("est.models", { n: fa(est.models_count) }));
         if (est.input_cost !== undefined) parts.push(t("est.cost", { cost: fmtCost(est.input_cost) }) + (panelCfg.orchestrator && est.models_count ? t("est.plus_synth") : ""));
         if (est.model && est.model.context_length) parts.push(t("est.limit", { k: fa(Math.round(est.model.context_length / 1000)) }));
-        if (modelInput.value.trim() && !est.model && state.models.length) parts.push(t("est.not_listed"));
+        const notListed = modelInput.value.trim() && !est.model && state.models.length;
+        if (notListed) parts.push(t("est.not_listed"));
         if (est.over_context) parts.push(t("est.over"));
-        estimateLine.textContent = parts.join(" · ");
-        estimateLine.classList.toggle("warn", !!est.over_context);
+        // short line: "≈ 2.1k tokens · ×2 · $0.0006" (each piece isolated, so Persian words don't reorder the numbers)
+        const piece = (text, dir = "ltr") => el("span", { dir }, text);
+        const short = [piece((est.over_context || notListed ? "⚠ " : "") + "≈ " + fmtK(est.total_tokens)), " ", piece(t("est.tokens_word"), I18N.dir)];
+        if (est.models_count) short.push(" · ", piece(`×${est.models_count}`));
+        if (est.input_cost !== undefined && est.input_cost !== null) short.push(" · ", piece(fmtCost(est.input_cost)));
+        estimateLine.replaceChildren(...short);
+        estimateLine.title = parts.join("\n");
+        estimateLine.classList.toggle("warn", !!(est.over_context || notListed));
       } catch (err) {
         estimateLine.textContent = "";
+        estimateLine.title = "";
       }
     }, 300);
   };
@@ -569,15 +698,16 @@ async function openChat(id) {
 
     list.append(messageEl({ role: "user", content }));
     const spinner = el("span", { class: "spinner" });
-    const reply = el("div", { class: "msg assistant" }, spinner);
+    const reply = el("div", { class: "msg assistant" }, whoEl(model), spinner);
     list.append(reply);
     scroller.scrollTop = scroller.scrollHeight;
     input.value = "";
+    autoGrow();
 
     const agentMode = agentToggle.checked;
     const ctrl = new AbortController();
     state.streaming = ctrl;
-    sendBtn.textContent = t("chat.stop");
+    setSending(true);
     let usage = null;
     let error = null;
 
@@ -596,7 +726,7 @@ async function openChat(id) {
     };
     const handle = (ev) => {
       if (ev.type === "delta") {
-        if (!segEl) { segEl = el("div", { class: "seg-text" }); addBlock(segEl); curGroup = null; }
+        if (!segEl) { segEl = el("div", { class: "seg-text", dir: "auto" }); addBlock(segEl); curGroup = null; }
         segText += ev.text;
       } else if (ev.type === "tool_call") {
         endText();
@@ -662,7 +792,7 @@ async function openChat(id) {
       if (err.name !== "AbortError") error = err.message;
     } finally {
       state.streaming = null;
-      sendBtn.textContent = t("chat.send");
+      setSending(false);
     }
     flushText();
     spinner.remove();
@@ -681,16 +811,12 @@ async function openChat(id) {
     api(`/chats/${id}`).then((d) => { titleEl.textContent = d.chat.title; chat.title = d.chat.title; }).catch(() => {});
   }
 
-  const composer = el("div", { class: "composer" },
-    el("div", { class: "composer-inner" },
-      el("div", { class: "composer-row" }, input, sendBtn), estimateLine));
-
-  // ---------- multi-model (panel) ----------
+  // ---------- multi-model (panel): set up in a row inside the composer, only while it's on ----------
   const panelKey = `panel:${id}`;
   const panelCfg = (() => {
     try { return { extra: [], orchestrator: "", ...JSON.parse(store.get(panelKey) || "{}") }; } catch { return { extra: [], orchestrator: "" }; }
   })();
-  const panelBar = el("div", { class: "panel-bar" });
+  const panelRow = el("div", { class: "panel-row" });
   const savePanel = () => {
     panelCfg.extra = panelCfg.extra.map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i);
     store.set(panelKey, JSON.stringify(panelCfg));
@@ -698,37 +824,37 @@ async function openChat(id) {
     updateEstimate();
   };
   const modelField = (value, onChange, placeholder = t("panel.model")) => {
-    const f = el("input", { type: "text", list: "models-dl", value, placeholder, spellcheck: "false", class: "model-field" });
+    const f = el("input", { type: "text", list: "models-dl", value, placeholder, spellcheck: "false", class: "model-field", "aria-label": placeholder });
     f.addEventListener("change", () => onChange(f.value.trim()));
     return f;
   };
+  const addExtra = () => {
+    if (panelCfg.extra.length >= 3) { panelRow.querySelector(".model-field")?.focus(); return; }
+    panelCfg.extra.push("");
+    renderPanelBar();
+    panelRow.querySelectorAll(".chip .model-field")[panelCfg.extra.length - 1]?.focus();
+  };
+  multiPill.addEventListener("click", addExtra);
   function renderPanelBar() {
     const on = panelCfg.extra.length > 0;
-    panelBar.innerHTML = "";
-    panelBar.classList.toggle("on", on);
+    panelRow.replaceChildren();
+    panelRow.hidden = !on;
+    multiPill.classList.toggle("on", on);
+    multiPill.replaceChildren(icon(on ? "layers" : "plus"), on ? tn("panel.pill_on", panelCfg.extra.length) : t("panel.pill"));
     agentToggle.disabled = on;
-    agentToggle.parentElement.title = on ? t("panel.no_tools")
-      : agentToggle.parentElement.dataset.title || agentToggle.parentElement.title;
-    if (on) {
-      panelBar.append(el("span", { class: "hint" }, t("panel.other_models")));
-      panelCfg.extra.forEach((m, i) => {
-        panelBar.append(el("span", { class: "chip" },
-          modelField(m, (v) => { panelCfg.extra[i] = v; savePanel(); }),
-          el("button", { class: "link", title: t("common.remove"), onclick: () => { panelCfg.extra.splice(i, 1); savePanel(); } }, "×")));
-      });
-    }
-    if (panelCfg.extra.length < 3) {
-      panelBar.append(el("button", { onclick: () => {
-        panelCfg.extra.push(""); renderPanelBar();
-        panelBar.querySelectorAll(".model-field")[panelCfg.extra.length - 1]?.focus();
-      } }, on ? t("panel.add") : t("panel.add_first")));
-    }
-    if (on) {
-      panelBar.append(el("span", { class: "hint sep" }, t("panel.synth_with")),
-        modelField(panelCfg.orchestrator, (v) => { panelCfg.orchestrator = v; savePanel(); }, t("panel.no_synth")));
-    }
+    agentPill.title = on ? t("panel.no_tools") : t("chat.agent_title");
+    if (!on) return;
+    panelRow.append(el("span", { class: "label" }, icon("layers"), t("panel.other_models")));
+    panelCfg.extra.forEach((m, i) => {
+      panelRow.append(el("span", { class: "chip" },
+        modelField(m, (v) => { panelCfg.extra[i] = v; savePanel(); }),
+        el("button", { class: "ref-x", type: "button", title: t("common.remove"), "aria-label": t("common.remove"),
+          onclick: () => { panelCfg.extra.splice(i, 1); savePanel(); } }, icon("x"))));
+    });
+    if (panelCfg.extra.length < 3) panelRow.append(el("button", { type: "button", onclick: addExtra }, t("panel.add")));
+    panelRow.append(el("span", { class: "sep" }, t("panel.synth_with")),
+      modelField(panelCfg.orchestrator, (v) => { panelCfg.orchestrator = v; savePanel(); }, t("panel.no_synth")));
   }
-  agentToggle.parentElement.dataset.title = agentToggle.parentElement.title;
   renderPanelBar();
 
   async function sendPanel(content, model) {
@@ -740,10 +866,11 @@ async function openChat(id) {
     list.append(pv.node);
     scroller.scrollTop = scroller.scrollHeight;
     input.value = "";
+    autoGrow();
 
     const ctrl = new AbortController();
     state.streaming = ctrl;
-    sendBtn.textContent = t("chat.stop");
+    setSending(true);
     let lastRender = 0;
     try {
       await readSSE(`/api/chats/${id}/messages`,
@@ -757,7 +884,7 @@ async function openChat(id) {
       if (err.name !== "AbortError") pv.fail(err.message);
     } finally {
       state.streaming = null;
-      sendBtn.textContent = t("chat.send");
+      setSending(false);
     }
     pv.flush();
     pv.finish();
@@ -766,34 +893,46 @@ async function openChat(id) {
     api(`/chats/${id}`).then((d) => { titleEl.textContent = d.chat.title; chat.title = d.chat.title; }).catch(() => {});
   }
 
-  view.append(header, contextBar, panelBar, scroller, composer);
+  const composer = el("div", { class: "composer" },
+    el("div", { class: "composer-inner" },
+      panelRow,
+      refsRow,
+      input,
+      agentWarn,
+      el("div", { class: "bar" },
+        el("span", { class: "model-pill" }, modelInput, icon("chevron")),
+        agentPill, memPill, multiPill,
+        el("span", { class: "bar-end" }, estimateLine, sendBtn))));
+
+  view.append(header, scroller, composer);
   scroller.scrollTop = scroller.scrollHeight;
   updateEstimate();
   (modelInput.value ? input : modelInput).focus();
 }
 
 function usageEl(m) {
-  const bits = [m.model];
-  if (m.prompt_tokens) bits.push(`in ${m.prompt_tokens.toLocaleString()}`);
-  if (m.cached_tokens) bits.push(`cached ${m.cached_tokens.toLocaleString()}`);
-  if (m.completion_tokens) bits.push(`out ${m.completion_tokens.toLocaleString()}`);
+  const bits = [];
+  if (m.prompt_tokens) bits.push(`${m.prompt_tokens.toLocaleString("en-US")} in`);
+  if (m.cached_tokens) bits.push(`${m.cached_tokens.toLocaleString("en-US")} cached`);
+  if (m.completion_tokens) bits.push(`${m.completion_tokens.toLocaleString("en-US")} out`);
   if (m.cost !== null && m.cost !== undefined) bits.push(fmtCost(m.cost));
   return el("div", { class: "msg-meta" }, bits.join(" · "));
 }
 
 // The server appends one of these to a saved reply that was cut off (messages.py "api.answer_cut", in
 // Persian as older chats have it, or in English).
-const INCOMPLETE_MARKS = ["[\u062C\u0648\u0627\u0628 \u0646\u0627\u0642\u0635 \u0645\u0627\u0646\u062F]", "[Answer incomplete]"];
+const INCOMPLETE_MARKS = ["[جواب ناقص ماند]", "[Answer incomplete]"];
 
 function messageEl(m) {
   if (m.role === "user") return el("div", { class: "msg user", dir: "auto" }, m.content);
   const div = el("div", { class: "msg assistant" });
+  if (m.model) div.append(whoEl(m.model));
   if (m.tool_trace && m.tool_trace.length) {
     let group = null;
     for (const seg of m.tool_trace) {
       if (seg.type === "text") {
         group = null;
-        const segEl = el("div", { class: "seg-text" });
+        const segEl = el("div", { class: "seg-text", dir: "auto" });
         segEl.innerHTML = renderMarkdown(seg.text);
         div.append(segEl);
       } else if (seg.type === "memory") {
@@ -807,7 +946,9 @@ function messageEl(m) {
     }
     if (m.content && INCOMPLETE_MARKS.some((s) => m.content.endsWith(s))) div.append(el("div", { class: "notice" }, t("chat.incomplete")));
   } else {
-    div.innerHTML = renderMarkdown(m.content);
+    const body = el("div", { class: "seg-text", dir: "auto" });
+    body.innerHTML = renderMarkdown(m.content);
+    div.append(body);
   }
   if (m.model) div.append(usageEl(m));
   return div;
@@ -845,8 +986,8 @@ async function readSSE(url, body, signal, onEvent) {
 function usageText(u) {
   if (!u) return "";
   const bits = [];
-  if (u.prompt_tokens) bits.push(`in ${u.prompt_tokens.toLocaleString()}`);
-  if (u.completion_tokens) bits.push(`out ${u.completion_tokens.toLocaleString()}`);
+  if (u.prompt_tokens) bits.push(`${u.prompt_tokens.toLocaleString("en-US")} in`);
+  if (u.completion_tokens) bits.push(`${u.completion_tokens.toLocaleString("en-US")} out`);
   if (u.cost !== null && u.cost !== undefined) bits.push(fmtCost(u.cost));
   return bits.join(" · ");
 }
@@ -1001,6 +1142,9 @@ function toolGroup() {
     }
     summary.textContent = order.map((k) =>
       k === "mcp" ? tn("group.mcp", counts[k]) : (GROUP_PHRASES[k] || ((n) => `${k} ×${fa(n)}`))(counts[k])).join(t("common.list_sep"));
+    node.classList.toggle("has-problem", problems > 0);
+    node.classList.toggle("busy", running && !waiting);
+    node.classList.toggle("waiting", waiting);
     state.innerHTML = "";
     if (waiting) state.append(el("span", { class: "pill waiting" }, t("status.waiting")));
     else if (running) state.append(el("span", { class: "spinner" }));
@@ -1426,31 +1570,154 @@ $("#btn-new-chat").addEventListener("click", () => newChat().catch(showFatal));
 
 // ---------- theme and narrow-window menu ----------
 
-const THEMES = { auto: ["auto", t("theme.auto")], light: ["sun", t("theme.light")], dark: ["moon", t("theme.dark")] };
+// auto follows the system; the rail button cycles auto -> dark -> light (icon only, the tooltip names it).
+const THEME_ICONS = { auto: "auto", dark: "moon", light: "sun" };
 function applyTheme(name) {
+  if (!THEME_ICONS[name]) name = "auto";
   if (name === "light" || name === "dark") document.documentElement.dataset.theme = name;
   else delete document.documentElement.dataset.theme;
-  const [ic, label] = THEMES[name] || THEMES.auto;
-  $("#btn-theme").replaceChildren(icon(ic), label);
+  const btn = $("#btn-theme");
+  const label = t("theme.now", { name: t(`theme.${name}`) });
+  btn.replaceChildren(icon(THEME_ICONS[name]));
+  btn.title = label;
+  btn.setAttribute("aria-label", label);
+  for (const r of document.querySelectorAll('input[name="pref-theme"]')) r.checked = r.value === name;
+  syncTitleBar();
+}
+// ConvoHub's own window (Windows, window.py): its title bar follows the app's theme.
+function syncTitleBar() {
+  const api = window.pywebview?.api;
+  if (!api?.set_theme) return;
+  const css = getComputedStyle(document.documentElement);
+  const theme = document.documentElement.dataset.theme;
+  const dark = theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  api.set_theme(dark, css.getPropertyValue("--rail").trim(), css.getPropertyValue("--text").trim()).catch(() => {});
+}
+window.addEventListener("pywebviewready", syncTitleBar);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncTitleBar);
+function setTheme(name) {
+  store.set("theme", name);
+  applyTheme(name);
 }
 $("#btn-theme").addEventListener("click", () => {
-  const order = ["auto", "light", "dark"];
-  const next = order[(order.indexOf(store.get("theme", "auto")) + 1) % order.length];
-  store.set("theme", next);
-  applyTheme(next);
+  const order = ["auto", "dark", "light"];
+  setTheme(order[(order.indexOf(store.get("theme", "auto")) + 1) % order.length]);
 });
+for (const r of document.querySelectorAll('input[name="pref-theme"]')) {
+  r.addEventListener("change", () => { if (r.checked) setTheme(r.value); });
+}
 applyTheme(store.get("theme", "auto"));
 
+// Narrow windows: the rail and the panel are a drawer.
+const narrow = () => matchMedia("(max-width: 820px)").matches;
 function closeNav() { $("#app").classList.remove("nav-open"); }
+function openNav() { if (narrow()) $("#app").classList.add("nav-open"); }
 $("#btn-menu").addEventListener("click", () => $("#app").classList.add("nav-open"));
 $("#scrim").addEventListener("click", closeNav);
+
+// "Chats" on the rail: the lists (opens the drawer on a narrow window).
+$("#btn-chats").addEventListener("click", () => {
+  openNav();
+  ($("#lists li.active") || $("#lists li") || $("#search")).focus();
+});
+
+// Ctrl+K (⌘K on a Mac) jumps to the search box; Esc closes the drawer.
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.code === "KeyK" || e.key.toLowerCase() === "k")) {
+    if (document.querySelector("dialog[open]")) return;
+    e.preventDefault();
+    openNav();
+    $("#search").focus();
+    $("#search").select();
+  } else if (e.key === "Escape" && $("#app").classList.contains("nav-open") && !document.querySelector("dialog[open]")) {
+    closeNav();
+  }
+});
+
+// The rail shows which part is open: a dialog's button while it's open, else "Chats".
+const RAIL_DIALOGS = { "memory-dialog": "btn-memory", "notes-dialog": "btn-notes", "connect-dialog": "btn-connect",
+  "settings-dialog": "btn-settings", "prefs-dialog": "btn-prefs" };
+const railObserver = new MutationObserver(() => {
+  let any = false;
+  for (const [dlg, btn] of Object.entries(RAIL_DIALOGS)) {
+    const open = document.getElementById(dlg).open;
+    document.getElementById(btn).classList.toggle("on", open);
+    any ||= open;
+  }
+  $("#btn-chats").classList.toggle("on", !any);
+});
+for (const dlg of Object.keys(RAIL_DIALOGS)) railObserver.observe(document.getElementById(dlg), { attributes: true, attributeFilter: ["open"] });
+
+// ---------- settings: language, theme, OpenRouter key, backups, start with the computer ----------
+
+function renderPrefsKey() {
+  const st = state.keyInfo || { set: !!state.keySet };
+  const box = $("#prefs-key-state");
+  box.textContent = !st.set ? t("key.none") : st.source === "env" ? t("prefs.key_env", { hint: st.hint }) : t("key.saved_hint", { hint: st.hint });
+  box.classList.toggle("warn-text", !st.set);
+}
+
+async function openPrefs() {
+  closeNav();
+  $("#prefs-msg").textContent = "";
+  applyTheme(store.get("theme", "auto"));
+  renderPrefsKey();
+  $("#prefs-dialog").showModal();
+  refreshKeyState().then(renderPrefsKey).catch(() => {});
+  try {
+    const ls = await api("/settings/login-start");
+    $("#prefs-login-row").hidden = !ls.supported;
+    $("#prefs-login").checked = ls.enabled;
+  } catch {}
+  try {
+    renderOpenIn(await api("/settings/window"));
+  } catch {}
+}
+function renderOpenIn(w) {
+  $("#prefs-window-row").hidden = !w.available;
+  for (const r of document.querySelectorAll('input[name="pref-open"]')) r.checked = r.value === w.mode;
+}
+for (const r of document.querySelectorAll('input[name="pref-open"]')) {
+  r.addEventListener("change", async () => {
+    if (!r.checked) return;
+    const msg = $("#prefs-msg");
+    msg.classList.remove("error");
+    try {
+      renderOpenIn(await api("/settings/window", { method: "PUT", json: { mode: r.value } }));
+      msg.textContent = t("prefs.open_in_saved");
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.classList.add("error");
+      api("/settings/window").then(renderOpenIn).catch(() => {});
+    }
+  });
+}
+$("#btn-prefs").addEventListener("click", openPrefs);
+$("#prefs-close").addEventListener("click", () => $("#prefs-dialog").close());
+$("#prefs-login").addEventListener("change", async (e) => {
+  const msg = $("#prefs-msg");
+  msg.classList.remove("error");
+  try {
+    const r = await api("/settings/login-start", { method: "PUT", json: { enabled: e.target.checked } });
+    e.target.checked = r.enabled;
+    $("#login-start").checked = r.enabled; // the same switch in "Connect → Gemini"
+    msg.textContent = t(r.enabled ? "rfixed.login_on" : "rfixed.login_off");
+  } catch (err) {
+    e.target.checked = !e.target.checked;
+    msg.textContent = err.message;
+    msg.classList.add("error");
+  }
+});
 
 // ---------- OpenRouter key (asked in the UI on first run) ----------
 
 async function refreshKeyState() {
   const st = await api("/settings/key");
   state.keySet = st.set;
+  state.keyInfo = st;
   $("#key-warning").hidden = st.set;
+  $("#prefs-badge").hidden = st.set;
+  if ($("#prefs-dialog").open) renderPrefsKey();
   return st;
 }
 
@@ -1529,10 +1796,359 @@ function setConnectTab(tab) {
   for (const b of document.querySelectorAll("[data-ctab]")) b.classList.toggle("active", b.dataset.ctab === tab);
   for (const s of document.querySelectorAll("[data-cpane]")) s.hidden = s.dataset.cpane !== tab;
   clearInterval(state.remoteTimer);
-  if (tab === "remote") refreshRemote();
+  if (tab === "remote") { refreshRemote(); loadFixed(); loadRemoteFiles(); }
 }
 
+// Optional: what Gemini may do on this computer through the online address (each part off by default).
+const rfiles = { data: null };
+
+function fmtTime(sec) {
+  return new Date(sec * 1000).toLocaleTimeString(I18N.locale, { hour: "2-digit", minute: "2-digit" });
+}
+
+function renderRemoteFiles(f) {
+  rfiles.data = f;
+  $("#rfiles-enabled").checked = f.enabled;
+  $("#rfiles-changes").checked = f.changes;
+  $("#rfiles-commands").checked = f.commands;
+  $("#rfiles-notes").checked = f.notes;
+  $("#rfiles-folders").value = f.folders.join("\n");
+  for (const r of document.querySelectorAll('input[name="rfiles-scope"]')) r.checked = r.value === f.scope;
+  $("#rfiles-folders").disabled = f.scope === "computer";
+  $("#rfiles-protected").textContent = [...f.protected, "", ...f.protected_write.map((p) => `${p}  (${t("rfiles.readonly_tag")})`)].join("\n");
+  const fileWhat = [f.enabled && t("rfiles.what_read"), f.changes && t("rfiles.what_changes"), f.commands && t("rfiles.what_commands")].filter(Boolean);
+  const what = [...fileWhat, f.notes && t("rfiles.what_notes")].filter(Boolean);
+  const where = f.scope === "computer" ? t("rfiles.where_computer") : t("rfiles.where_folders", { n: fa(f.folders.length) });
+  const usable = (fileWhat.length && (f.scope === "computer" || f.folders.length)) || f.notes;
+  $("#rfiles-state").textContent = usable ? t("rfiles.state", { what: what.join("، "), where }) : t("rfiles.off");
+  $("#rstep-files").classList.toggle("done", !!usable);
+  renderAuto(f.auto);
+}
+
+function renderAuto(a) {
+  $("#rauto-mode").value = !a.on ? "off" : a.session ? "session" : "1h";
+  const st = $("#rauto-state");
+  st.textContent = !a.on ? t("rauto.off") : a.session ? t("rauto.session") : t("rauto.until", { time: fmtTime(a.until) });
+  st.classList.toggle("warn-text", a.on);
+}
+
+async function loadRemoteFiles() {
+  $("#rfiles-msg").textContent = "";
+  try { renderRemoteFiles(await api("/remote/files")); } catch {}
+  refreshGeminiRequests();
+}
+
+for (const r of document.querySelectorAll('input[name="rfiles-scope"]')) {
+  r.addEventListener("change", () => { $("#rfiles-folders").disabled = r.value === "computer" && r.checked; });
+}
+
+$("#rfiles-save").addEventListener("click", async () => {
+  const folders = $("#rfiles-folders").value.split("\n").map((x) => x.trim()).filter(Boolean);
+  const scope = document.querySelector('input[name="rfiles-scope"]:checked')?.value || "folders";
+  const body = { folders, scope, enabled: $("#rfiles-enabled").checked, changes: $("#rfiles-changes").checked,
+    commands: $("#rfiles-commands").checked, notes: $("#rfiles-notes").checked };
+  const msg = $("#rfiles-msg");
+  msg.classList.remove("error");
+  const anything = body.enabled || body.changes || body.commands;
+  if (anything && scope === "folders" && !folders.length) { msg.textContent = t("rfiles.no_folders"); msg.classList.add("error"); return; }
+  if (anything && scope === "computer" && rfiles.data?.scope !== "computer"
+      && !(await askConfirm(t("rfiles.computer_confirm"), t("common.ok")))) return;
+  try {
+    renderRemoteFiles(await api("/remote/files", { method: "PUT", json: body }));
+    msg.textContent = t("rfiles.saved");
+  } catch (err) {
+    msg.textContent = err.message;
+    msg.classList.add("error");
+  }
+});
+
+$("#rauto-mode").addEventListener("change", async (e) => {
+  const mode = e.target.value;
+  if (mode !== "off" && !(await askConfirm(t("rauto.confirm"), t("rauto.confirm_ok"), true))) {
+    e.target.value = "off";
+    return;
+  }
+  try { renderAuto(await api("/remote/auto", { method: "PUT", json: { mode } })); } catch (err) { notify(err.message); }
+});
+
+// ---------- Gemini's requests: an approval card on every page, plus its running programs ----------
+
+const greq = { shown: new Set(), timer: null, baseTitle: document.title };
+
+function geminiRequestCard(r) {
+  const p = r.preview || {};
+  const body = el("div", { class: "greq-body" });
+  if (r.kind === "write" || r.kind === "edit") {
+    body.append(el("code", { dir: "ltr" }, p.path), p.exists === false ? el("span", { class: "hint" }, " · " + t("greq.new_file")) : "");
+    body.append(diffEl(p.diff));
+  } else if (r.kind === "mkdir") {
+    body.append(el("code", { dir: "ltr" }, p.path), p.exists ? el("span", { class: "hint" }, " · " + t("greq.folder_exists")) : "");
+  } else if (r.kind === "note") {
+    body.append(el("b", { dir: "auto" }, p.title || ""), el("div", { class: "greq-note", dir: "auto" }, p.text || ""));
+  } else {
+    body.append(el("pre", { class: "greq-cmd", dir: "ltr" }, p.command || r.title),
+      el("div", { class: "hint" }, t("greq.in", { cwd: p.cwd || "" })),
+      el("div", { class: "hint warn-text" }, t("greq.cmd_warn")));
+  }
+  const act = async (approve, btns) => {
+    btns.forEach((b) => (b.disabled = true));
+    try { await api(`/remote/requests/${r.id}`, { method: "POST", json: { approve } }); } catch (err) { notify(err.message); }
+    refreshGeminiRequests();
+  };
+  const allow = el("button", { class: "primary", type: "button" }, t("greq.allow"));
+  const deny = el("button", { type: "button" }, t("greq.deny"));
+  allow.onclick = () => act(true, [allow, deny]);
+  deny.onclick = () => act(false, [allow, deny]);
+  return el("div", { class: "greq-card" },
+    el("div", { class: "greq-head" }, el("b", {}, t("greq.title")), " ", t(`greq.kind.${r.kind}`)),
+    body, el("div", { class: "greq-actions" }, allow, deny));
+}
+
+function renderProcesses(list) {
+  const box = $("#rprocs-box");
+  if (!box) return;
+  box.hidden = !list.length;
+  $("#rprocs").replaceChildren(...list.map((p) => {
+    const stop = el("button", { type: "button", disabled: !p.running }, t("rprocs.stop"));
+    stop.onclick = async () => {
+      try { renderProcesses((await api(`/remote/processes/${p.id}/stop`, { method: "POST" })).processes); } catch (err) { notify(err.message); }
+    };
+    return el("li", {}, el("code", { dir: "ltr" }, p.command), " ",
+      el("span", { class: "hint" }, p.running ? t("rprocs.running") : t("rprocs.exited")), " ", p.running ? stop : null);
+  }));
+}
+
+async function refreshGeminiRequests() {
+  let s;
+  try { s = await api("/remote/requests"); } catch { return; }
+  const panel = $("#gemini-requests");
+  const ids = new Set(s.pending.map((r) => r.id));
+  const alerts = s.alerts || [];
+  if (alerts.length) ids.add("alerts");
+  for (const card of [...panel.children]) if (!ids.has(card.dataset.id)) card.remove();
+  for (const r of s.pending) {
+    if (panel.querySelector(`[data-id="${r.id}"]`)) continue;
+    const card = geminiRequestCard(r);
+    card.dataset.id = r.id;
+    panel.append(card);
+    if (!greq.shown.has(r.id) && document.hidden && "Notification" in window && Notification.permission === "granted") {
+      try { new Notification("ConvoHub", { body: `${t("greq.notify")}: ${r.title}` }); } catch {}
+    }
+    greq.shown.add(r.id);
+  }
+  const alertKey = JSON.stringify([alerts.map((a) => [a.id, a.count]), s.remote_mode]);
+  if (alerts.length && alertKey !== greq.alertKey) {
+    panel.querySelector('[data-id="alerts"]')?.remove();
+    const card = remoteAlertCard(alerts, s.remote_mode);
+    card.dataset.id = "alerts";
+    panel.prepend(card);
+    if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+      try { new Notification("ConvoHub", { body: t("ralert.notify") }); } catch {}
+    }
+  }
+  greq.alertKey = alerts.length ? alertKey : "";
+  panel.hidden = !s.pending.length && !alerts.length;
+  document.title = s.pending.length ? `(${fa(s.pending.length)}) ${greq.baseTitle}` : greq.baseTitle;
+  renderProcesses(s.processes || []);
+  updateNotesBadge(s.notes_open || 0);
+  if ($("#notes-dialog").open && s.notes_open !== greq.notesOpen) loadNotes();
+  greq.notesOpen = s.notes_open;
+  if ($("#connect-dialog").open && s.auto) renderAuto(s.auto);
+}
+
+// Ask for browser notifications once access for changes or commands is turned on (so a waiting request is
+// noticed even when ConvoHub's tab is in the background).
+$("#rfiles-save").addEventListener("click", () => {
+  if (($("#rfiles-changes").checked || $("#rfiles-commands").checked || $("#rfiles-notes").checked) && "Notification" in window
+      && Notification.permission === "default") Notification.requestPermission().catch(() => {});
+});
+
+// ---------- what Gemini did on this computer, with undo (DECISIONS #83) ----------
+
+function geminiHistoryEntry(e) {
+  const p = e.preview || {};
+  const what = e.path || p.command || e.title;
+  const tags = [
+    e.new_file && t("ghistory.new_file"),
+    e.status === "denied" ? "" : e.approval === "auto" ? t("ghistory.auto") : e.approval === "asked" ? t("ghistory.asked") : "",
+    e.status !== "done" && t(`ghistory.status.${e.status}`),
+  ].filter(Boolean).join(" · ");
+  const head = el("div", { class: "ghist-head" },
+    el("span", { class: "hint" }, fmtDate(e.created_at)), " ",
+    el("b", {}, t(`ghistory.kind.${e.kind}`)), " ",
+    el("code", { dir: "ltr" }, what), " ",
+    tags ? el("span", { class: "hint" }, tags) : "");
+  const side = el("div", { class: "ghist-side" });
+  if (e.undone_at) side.append(el("span", { class: "ghist-undone" }, t("ghistory.undone")));
+  else if (e.can_undo) {
+    const btn = el("button", { type: "button" }, t("ghistory.undo"));
+    btn.onclick = () => undoGeminiChange(e, btn);
+    side.append(btn);
+  }
+  const details = el("details", {}, el("summary", {}, t("ghistory.details")));
+  if (p.diff !== undefined) details.append(diffEl(p.diff));
+  if (p.command) details.append(el("pre", { class: "greq-cmd", dir: "ltr" }, p.command), p.cwd ? el("div", { class: "hint" }, t("greq.in", { cwd: p.cwd })) : "");
+  if (e.kind === "note") details.append(el("div", { class: "greq-note", dir: "auto" }, p.text || ""));
+  if (e.result) details.append(el("pre", { class: "ghist-result", dir: "ltr" }, e.result));
+  return el("div", { class: "ghist-entry" + (e.undone_at ? " undone" : "") },
+    el("div", { class: "ghist-row" }, head, side), details);
+}
+
+async function undoGeminiChange(e, btn) {
+  if (e.new_file && !(await askConfirm(t("ghistory.undo_new_file", { path: e.path }), t("ghistory.undo")))) return;
+  btn.disabled = true;
+  try {
+    let r = await api(`/remote/history/${e.id}/undo`, { method: "POST", json: {} });
+    if (!r.ok && r.confirm) {
+      if (!(await askConfirm(r.message, t("ghistory.undo_anyway"), true))) { btn.disabled = false; return; }
+      r = await api(`/remote/history/${e.id}/undo`, { method: "POST", json: { force: true } });
+    }
+  } catch (err) {
+    notify(err.message);
+  }
+  loadGeminiHistory();
+}
+
+async function loadGeminiHistory() {
+  const list = $("#ghistory-list");
+  if (!list.children.length) list.innerHTML = '<span class="spinner"></span>';
+  try {
+    const h = await api("/remote/history");
+    $("#ghistory-hint").textContent = t("ghistory.hint", { dir: h.backups });
+    list.replaceChildren(...(h.items.length ? h.items.map(geminiHistoryEntry) : [el("p", { class: "hint" }, t("ghistory.empty"))]));
+  } catch (err) {
+    list.replaceChildren(el("p", { class: "error" }, err.message));
+  }
+}
+
+$("#ghistory-open").addEventListener("click", () => {
+  $("#ghistory-list").replaceChildren();
+  $("#ghistory-dialog").showModal();
+  loadGeminiHistory();
+});
+$("#ghistory-close").addEventListener("click", () => $("#ghistory-dialog").close());
+
+// ---------- work notes between the assistants and the user (DECISIONS #86) ----------
+
+const notes = { show: "open" };
+
+function updateNotesBadge(n) {
+  const b = $("#notes-badge");
+  b.hidden = !n;
+  b.textContent = fa(n);
+  b.title = tn("notes.badge_title", n);
+}
+
+function noteAuthor(a) {
+  return a === "user" ? t("notes.author.user") : a;
+}
+
+function noteCard(n) {
+  const actions = el("div", { class: "note-actions" });
+  if (n.status === "open") {
+    const done = el("button", { type: "button", class: "primary" }, t("notes.done"));
+    done.onclick = async () => {
+      const reply = await askText(t("notes.reply_prompt"), "");
+      if (reply === null || reply === undefined) return;
+      await notesAct(() => api(`/notes/${n.id}/status`, { method: "POST", json: { status: "done", reply } }));
+    };
+    actions.append(done);
+  } else {
+    const reopen = el("button", { type: "button" }, t("notes.reopen"));
+    reopen.onclick = () => notesAct(() => api(`/notes/${n.id}/status`, { method: "POST", json: { status: "open" } }));
+    actions.append(reopen);
+  }
+  const copy = el("button", { type: "button" }, t("notes.copy"));
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(`${n.title}\n\n${n.text}`);
+      copy.textContent = t("common.copied");
+      setTimeout(() => (copy.textContent = t("notes.copy")), 1500);
+    } catch {}
+  };
+  const del = el("button", { type: "button", title: t("notes.delete"), "aria-label": t("notes.delete") }, icon("trash"));
+  del.onclick = async () => {
+    if (await askConfirm(t("notes.delete_confirm"), t("notes.delete"), true)) notesAct(() => api(`/notes/${n.id}`, { method: "DELETE" }));
+  };
+  actions.append(copy, del);
+  return el("div", { class: "note-card" + (n.status === "done" ? " done" : "") },
+    el("div", { class: "note-head" },
+      el("span", { class: "note-author" }, noteAuthor(n.author)),
+      el("b", { dir: "auto" }, n.title),
+      el("span", { class: "hint" }, fmtDate(n.created_at) + " · " + t(`notes.status.${n.status}`))),
+    el("div", { class: "note-text", dir: "auto" }, n.text),
+    n.reply ? el("div", { class: "note-reply", dir: "auto" }, t("notes.reply", { by: noteAuthor(n.done_by || ""), text: n.reply })) : "",
+    actions);
+}
+
+async function loadNotes() {
+  const list = $("#notes-list");
+  try {
+    const r = await api(`/notes${notes.show === "all" ? "" : `?status=${notes.show}`}`);
+    updateNotesBadge(r.open);
+    list.replaceChildren(...(r.items.length ? r.items.map(noteCard)
+      : [el("p", { class: "hint" }, t(notes.show === "open" ? "notes.empty_open" : "notes.empty"))]));
+  } catch (err) {
+    list.replaceChildren(el("p", { class: "error" }, err.message));
+  }
+}
+
+async function notesAct(call) {
+  try { await call(); } catch (err) { notify(err.message); }
+  loadNotes();
+}
+
+$("#btn-notes").addEventListener("click", () => {
+  closeNav();
+  $("#notes-dialog").showModal();
+  loadNotes();
+});
+$("#notes-close").addEventListener("click", () => $("#notes-dialog").close());
+for (const r of document.querySelectorAll('input[name="notes-show"]')) {
+  r.addEventListener("change", () => { if (r.checked) { notes.show = r.value; loadNotes(); } });
+}
+$("#notes-add").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("#notes-text").value.trim();
+  if (!text) { $("#notes-text").focus(); return; }
+  await notesAct(() => api("/notes", { method: "POST", json: { title: $("#notes-title").value, text } }));
+  $("#notes-title").value = "";
+  $("#notes-text").value = "";
+});
+
+greq.timer = setInterval(refreshGeminiRequests, 2500);
+
 // ---------- remote connector: a temporary public address for Gemini and other cloud MCP clients ----------
+
+// Where a call to the online address came from (DECISIONS #87).
+function callerTag(c) {
+  if (!c.from) return "";
+  const label = c.from === "unchecked" ? c.ip : t(`rcall.from.${c.from}`);
+  const extra = c.from === "unknown" ? ` ${c.ip}${c.country ? " · " + c.country : ""}` : (c.country && c.from !== "local" ? ` · ${c.country}` : "");
+  return el("span", { class: "caller-tag " + c.from, title: [c.ip, c.country].filter(Boolean).join(" · ") }, label + extra);
+}
+
+function remoteAlertCard(alerts, mode) {
+  const body = el("div", { class: "greq-body" }, ...alerts.map((a) => el("div", { class: "hint" },
+    t("ralert.body", { ip: a.ip, country: a.country ? ` (${a.country})` : "", count: fa(a.count), last: a.last, tool: a.tool }))),
+    el("div", { class: "hint warn-text" }, t(mode === "fixed" ? "ralert.fixed_hint" : "ralert.quick_hint")));
+  const mine = el("button", { type: "button" }, t("ralert.mine"));
+  mine.onclick = async () => { try { await api("/remote/alerts/dismiss", { method: "POST" }); } catch {} refreshGeminiRequests(); };
+  const act = el("button", { type: "button", class: "danger" }, t(mode === "fixed" ? "ralert.change_key" : "ralert.turn_off"));
+  act.onclick = async () => {
+    if (mode === "fixed") {
+      if (!(await askConfirm(t("rfixed.new_secret_confirm"), t("connect.remote.new_secret"), true))) return;
+      try { await api("/remote/fixed/new-secret", { method: "POST" }); notify(t("rfixed.new_secret_done")); } catch (err) { notify(err.message); return; }
+    } else {
+      try { await api("/remote/stop", { method: "POST" }); } catch (err) { notify(err.message); return; }
+    }
+    try { await api("/remote/alerts/dismiss", { method: "POST" }); } catch {}
+    refreshGeminiRequests();
+    if ($("#connect-dialog").open) refreshRemote();
+  };
+  return el("div", { class: "greq-card remote-alert" }, el("div", { class: "greq-head" }, el("b", {}, t("ralert.title"))),
+    body, el("div", { class: "greq-actions" }, mode ? act : "", mine));
+}
 
 function renderRemote(s) {
   const on = s.running;
@@ -1578,9 +2194,11 @@ function renderRemote(s) {
   $("#remote-on").hidden = !on;
   $("#remote-off-hint").hidden = on;
   if (on) $("#remote-url").textContent = s.url;
+  $("#remote-next-quick").hidden = s.mode === "fixed";
+  $("#remote-next-fixed").hidden = s.mode !== "fixed";
   $("#remote-calls").replaceChildren(...(s.calls.length
     ? s.calls.map((c) => el("li", {}, el("span", { class: "hint" }, c.at), " ", c.tool, " ",
-        el("code", { dir: "ltr" }, Object.keys(c.args).length ? JSON.stringify(c.args) : "")))
+        el("code", { dir: "ltr" }, Object.keys(c.args).length ? JSON.stringify(c.args) : ""), " ", callerTag(c)))
     : [el("li", { class: "hint" }, t("remote.no_calls"))]));
   $("#remote-error").hidden = !s.error;
   $("#remote-error").textContent = s.error || "";
@@ -1616,6 +2234,100 @@ $("#remote-toggle").addEventListener("click", async (e) => {
     notify(err.message);
     refreshRemote();
   }
+});
+
+// ---------- fixed address on the user's own domain (named Cloudflare tunnel; DECISIONS #84) ----------
+
+function renderFixed(f) {
+  for (const r of document.querySelectorAll('input[name="rfixed-mode"]')) r.checked = r.value === f.mode;
+  $("#rfixed-fields").hidden = f.mode !== "fixed";
+  $("#rfixed-hint").innerHTML = t("rfixed.hint", { port: f.port });
+  if (document.activeElement !== $("#rfixed-host")) $("#rfixed-host").value = f.host;
+  $("#rfixed-token").value = "";
+  $("#rfixed-token-state").textContent = f.token_set ? t("rfixed.token_saved", { id: (f.tunnel || "").slice(0, 8) }) : t("rfixed.token_none");
+  $("#rfixed-clear").hidden = !f.token_set;
+  $("#rfixed-autostart").checked = !!f.autostart;
+}
+
+async function loadFixed() {
+  $("#rfixed-msg").textContent = "";
+  try { renderFixed(await api("/remote/fixed")); } catch {}
+  try {
+    const ls = await api("/settings/login-start");
+    $("#login-start-row").hidden = !ls.supported;
+    $("#login-start").checked = ls.enabled;
+  } catch {}
+}
+
+// "Always available" (DECISIONS #85): the fixed address turns on with ConvoHub, and ConvoHub with the computer.
+$("#rfixed-autostart").addEventListener("change", async (e) => {
+  const on = e.target.checked;
+  if (!(await saveFixed({ autostart: on }, t(on ? "rfixed.autostart_on" : "rfixed.autostart_off")))) return;
+  const s = await api("/remote").catch(() => ({ running: true }));
+  if (on && !s.running) {  // turn it on now too, the way it will be from now on
+    $("#remote-toggle").disabled = true;
+    $("#remote-toggle").textContent = t("remote.starting");
+    try { renderRemote(await api("/remote/start", { method: "POST" })); } catch (err) { notify(err.message); refreshRemote(); }
+  }
+});
+
+$("#login-start").addEventListener("change", async (e) => {
+  const msg = $("#rfixed-msg");
+  msg.classList.remove("error");
+  try {
+    const r = await api("/settings/login-start", { method: "PUT", json: { enabled: e.target.checked } });
+    e.target.checked = r.enabled;
+    msg.textContent = t(r.enabled ? "rfixed.login_on" : "rfixed.login_off");
+  } catch (err) {
+    e.target.checked = !e.target.checked;
+    msg.textContent = err.message;
+    msg.classList.add("error");
+  }
+});
+
+async function saveFixed(body, msgOk = t("rfixed.saved")) {
+  const msg = $("#rfixed-msg");
+  msg.classList.remove("error");
+  try {
+    const r = await api("/remote/fixed", { method: "PUT", json: body });
+    renderFixed(r.fixed);
+    renderRemote(r.status);
+    msg.textContent = msgOk;
+    return true;
+  } catch (err) {
+    msg.textContent = err.message;
+    msg.classList.add("error");
+    return false;
+  }
+}
+
+for (const r of document.querySelectorAll('input[name="rfixed-mode"]')) {
+  r.addEventListener("change", async () => {
+    if (!r.checked) return;
+    const s = await api("/remote").catch(() => ({ running: false }));
+    if (s.running && !(await askConfirm(t("rfixed.switch_confirm"), t("common.ok")))) { loadFixed(); return; }
+    await saveFixed({ mode: r.value }, s.running ? t("rfixed.stopped") : "");
+  });
+}
+
+$("#rfixed-save").addEventListener("click", async () => {
+  const body = { host: $("#rfixed-host").value };
+  const token = $("#rfixed-token").value.trim();
+  if (token) body.token = token;
+  const s = await api("/remote").catch(() => ({ running: false }));
+  await saveFixed(body, s.running ? t("rfixed.stopped") : t("rfixed.saved"));
+});
+
+$("#rfixed-clear").addEventListener("click", async () => {
+  if (await askConfirm(t("rfixed.clear_confirm"), t("connect.remote.fixed_clear"), true)) await saveFixed({ clear_token: true });
+});
+
+$("#rfixed-new-secret").addEventListener("click", async () => {
+  if (!(await askConfirm(t("rfixed.new_secret_confirm"), t("connect.remote.new_secret"), true))) return;
+  try {
+    renderRemote(await api("/remote/fixed/new-secret", { method: "POST" }));
+    notify(t("rfixed.new_secret_done"));
+  } catch (err) { notify(err.message); }
 });
 
 document.querySelectorAll("[data-ctab]").forEach((b) => b.addEventListener("click", () => setConnectTab(b.dataset.ctab)));
@@ -1678,7 +2390,7 @@ function memoryCard({ id, text }) {
     node.classList.toggle("done", status !== "suggested");
     const label = t(`memory.card.${status}`);
     node.replaceChildren(el("span", { class: "mc-label" }, icon("memory"), label),
-      el("span", { class: "mc-text" }, note ? note.text : text));
+      el("span", { class: "mc-text", dir: "auto" }, note ? note.text : text));
     if (status === "suggested") {
       node.append(
         el("button", { class: "primary", type: "button", onclick: async () => { if (await memApprove(id)) render(); } }, t("memory.save")),
@@ -1712,7 +2424,7 @@ function memoryRow(n) {
         } }, t("memory.edit")),
        el("button", { type: "button", title: t("memory.delete"), "aria-label": t("memory.delete"), onclick: () => memDelete(n.id) }, icon("trash"))];
   return el("li", { class: n.status === "suggested" ? "pending" : "" },
-    el("span", { class: "mem-text" }, n.text, src), el("span", { class: "mem-actions" }, ...actions));
+    el("span", { class: "mem-text", dir: "auto" }, n.text, src), el("span", { class: "mem-actions" }, ...actions));
 }
 
 function renderMemory() {
@@ -1969,7 +2681,13 @@ $("#btn-lang").addEventListener("click", () =>
     $("#set-folders").placeholder = "/Users/me/Projects/MyApp";
     $("#set-skills").placeholder = "~/.claude/skills";
     $("#backup-folder").placeholder = "/Users/me/Backups/ConvoHub";
+    $("#search-kbd").textContent = "⌘K";
   }
+  $("#search-kbd").title = t("side.search_kbd_title");
+  api("/health").then((h) => {
+    $("#app-version").textContent = "v" + h.version;
+    $("#prefs-version").textContent = "ConvoHub v" + h.version;
+  }).catch(() => {});
   try {
     await refreshKeyState();
   } catch {}

@@ -69,7 +69,45 @@ def put_lang(body: LangIn):
         raise HTTPException(400, t("api.bad_lang"))
     with db.session() as conn:
         i18n.set_lang(conn, body.lang)
+    from . import window
+    window.refresh_tray()  # the tray menu speaks the new language too
     return {"lang": body.lang, "available": list(i18n.LANGS)}
+
+
+# ---------- own window or browser (window.py) ----------
+
+class WindowModeIn(BaseModel):
+    mode: str
+
+
+def _window_state() -> dict:
+    from . import window
+    with db.session() as conn:
+        return {"available": window.available(), "mode": window.mode(conn), "active": window.active()}
+
+
+@router.get("/settings/window")
+def get_window_mode():
+    return _window_state()
+
+
+@router.put("/settings/window")
+def put_window_mode(body: WindowModeIn):
+    from . import window
+    if body.mode not in window.MODES:
+        raise HTTPException(400, t("api.bad_window_mode"))
+    if body.mode == "window" and not window.available():
+        raise HTTPException(400, t("api.window_unavailable"))
+    with db.session() as conn:
+        window.set_mode(conn, body.mode)
+    return _window_state()
+
+
+@router.post("/window/show")
+def show_window():
+    """A second start of ConvoHub asks the running one to show its window (instead of a browser tab)."""
+    from . import window
+    return {"shown": window.show()}
 
 
 # ---------- library ----------
@@ -805,6 +843,237 @@ def remote_install():
 async def remote_stop():
     from .remote import remote
     return await run_in_threadpool(remote.stop)
+
+
+class RemoteFixedIn(BaseModel):
+    mode: str | None = Field(None, pattern="^(quick|fixed)$")
+    host: str | None = None        # e.g. convohub.example.com
+    token: str | None = None       # the tunnel token (or Cloudflare's whole install command); never sent back
+    clear_token: bool = False
+    autostart: bool | None = None  # turn the fixed address on whenever ConvoHub starts
+
+
+@router.get("/remote/fixed")
+def remote_fixed():
+    """The fixed-address settings: mode, host and which tunnel (never the token itself). DECISIONS #84."""
+    from . import remote
+    return remote.fixed_settings()
+
+
+@router.put("/remote/fixed")
+async def set_remote_fixed(body: RemoteFixedIn):
+    """Saves the fixed-address settings. If the address is on and one of them changed, it's turned off (the user
+    turns it on again with the new settings)."""
+    from . import remote
+    from .remote import remote as tunnel
+    before = remote.fixed_settings()
+    try:
+        after = remote.save_fixed(body.mode, body.host, body.token, body.clear_token, body.autostart)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    changed = body.token or body.clear_token or any(before[k] != after[k] for k in ("mode", "host"))
+    status = await run_in_threadpool(tunnel.stop) if changed and tunnel.running else tunnel.status()
+    return {"fixed": after, "status": status}
+
+
+# ---------- work notes between the user's assistants (DECISIONS #86) ----------
+
+class WorkNoteIn(BaseModel):
+    title: str = ""
+    text: str
+
+
+class WorkNoteStatusIn(BaseModel):
+    status: str = Field(pattern="^(open|done)$")
+    reply: str | None = None
+
+
+@router.get("/notes")
+def work_notes(status: str | None = None):
+    from . import worknotes
+    with db.session() as conn:
+        try:
+            items = worknotes.list_notes(conn, status, limit=500)
+        except worknotes.NoteError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return {"items": items, "open": worknotes.open_count(conn)}
+
+
+@router.post("/notes")
+def add_work_note(body: WorkNoteIn):
+    from . import worknotes
+    try:
+        with db.session() as conn:
+            return worknotes.add(conn, "user", body.title, body.text)
+    except worknotes.NoteError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@router.post("/notes/{note_id}/status")
+def set_work_note_status(note_id: int, body: WorkNoteStatusIn):
+    from . import worknotes
+    with db.session() as conn:
+        n = worknotes.set_status(conn, note_id, body.status, body.reply, by="user")
+    if not n:
+        _not_found()
+    return n
+
+
+@router.delete("/notes/{note_id}")
+def delete_work_note(note_id: int):
+    from . import worknotes
+    with db.session() as conn:
+        if not worknotes.delete(conn, note_id):
+            _not_found()
+    return {"ok": True}
+
+
+class LoginStartIn(BaseModel):
+    enabled: bool
+
+
+@router.get("/settings/login-start")
+def login_start_status():
+    """Start ConvoHub when the user logs in to the computer (Windows Startup folder / macOS LaunchAgent)."""
+    from . import login_start
+    return {"supported": login_start.supported(), "enabled": login_start.enabled()}
+
+
+@router.put("/settings/login-start")
+def login_start_set(body: LoginStartIn):
+    from . import login_start
+    if not login_start.supported():
+        raise HTTPException(400, t("api.login_start_unsupported"))
+    try:
+        return {"supported": True, "enabled": login_start.set_enabled(body.enabled)}
+    except OSError as exc:
+        raise HTTPException(500, str(exc)) from exc
+
+
+@router.post("/remote/alerts/dismiss")
+def dismiss_remote_alerts():
+    """The user saw the warnings about calls from unknown places (e.g. it was their own test)."""
+    from .remote import remote as tunnel
+    return {"alerts": tunnel.dismiss_alerts()}
+
+
+@router.post("/remote/fixed/new-secret")
+def remote_fixed_new_secret():
+    """A new secret part for the fixed address (when it may have leaked); Gemini needs the new address once."""
+    from .remote import remote as tunnel
+    return tunnel.new_fixed_secret()
+
+
+class RemoteFilesIn(BaseModel):
+    enabled: bool | None = None   # read files
+    folders: list[str] | None = None
+    scope: str | None = Field(None, pattern="^(folders|computer)$")
+    changes: bool | None = None   # create / edit files and folders (never delete)
+    commands: bool | None = None  # commands, servers, localhost pages
+    notes: bool | None = None     # leave work notes (each one approved)
+
+
+def _remote_files(conn) -> dict:
+    from . import remote_access
+    s = agent_cfg.load(conn)
+    no_access, no_write = remote_access.protected()
+    return {"enabled": bool(s["remote_files"]), "folders": s["remote_folders"], "scope": s["remote_scope"],
+            "changes": bool(s["remote_changes"]), "commands": bool(s["remote_commands"]),
+            "notes": bool(s["remote_notes"]),
+            "auto": remote_access.auto_state(), "protected": no_access, "protected_write": no_write}
+
+
+@router.get("/remote/files")
+def remote_files():
+    """What Gemini (through the online address) may do on this computer, and where (DECISIONS #81, #82)."""
+    with db.session() as conn:
+        return _remote_files(conn)
+
+
+@router.put("/remote/files")
+def set_remote_files(body: RemoteFilesIn):
+    new = {}
+    if body.folders is not None:
+        new["remote_folders"] = body.folders
+    for field, key in (("enabled", "remote_files"), ("changes", "remote_changes"), ("commands", "remote_commands"),
+                       ("notes", "remote_notes"), ("scope", "remote_scope")):
+        if getattr(body, field) is not None:
+            new[key] = getattr(body, field)
+    try:
+        with db.session() as conn:
+            agent_cfg.save(conn, new)
+            return _remote_files(conn)
+    except agent_cfg.SettingsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class RemoteAutoIn(BaseModel):
+    mode: str = Field(pattern="^(off|1h|session)$")
+
+
+@router.put("/remote/auto")
+def set_remote_auto(body: RemoteAutoIn):
+    """Automatic approval of Gemini's changes and commands for a while (memory only: a restart turns it off)."""
+    from . import remote_access
+    return remote_access.set_auto(body.mode)
+
+
+@router.get("/remote/requests")
+def remote_requests():
+    """Gemini's changes and commands waiting for the user's click, the recent ones, and its running programs."""
+    from . import remote_access, worknotes
+    with db.session() as conn:
+        notes_open = worknotes.open_count(conn)
+    from .remote import remote as tunnel
+    return {**remote_access.list_requests(), "processes": remote_access.list_processes(), "notes_open": notes_open,
+            "alerts": list(tunnel.alerts), "remote_mode": tunnel.mode if tunnel.running else None}
+
+
+class DecideIn(BaseModel):
+    approve: bool
+
+
+@router.post("/remote/requests/{request_id}")
+async def decide_remote_request(request_id: str, body: DecideIn):
+    from . import remote_access
+    r = await run_in_threadpool(remote_access.decide, request_id, body.approve)  # runs the action if approved
+    if r is None:
+        _not_found()
+    return r
+
+
+@router.get("/remote/history")
+def remote_history():
+    """What Gemini changed or ran on this computer, newest first, and which changes can be undone (DECISIONS #83)."""
+    from . import remote_access
+    return {"items": remote_access.history(), "backups": str(remote_access.backup_dir())}
+
+
+class UndoIn(BaseModel):
+    force: bool = False  # the file was changed again since; the user confirmed
+
+
+@router.post("/remote/history/{entry_id}/undo")
+def undo_remote_change(entry_id: int, body: UndoIn):
+    """Undo one of Gemini's changes. If the file changed again since, answers ok=false, confirm=true first."""
+    from . import remote_access
+    try:
+        entry = remote_access.undo(entry_id, body.force)
+    except remote_access.UndoRefused as exc:
+        if exc.code == "changed":
+            return {"ok": False, "confirm": True, "message": str(exc)}
+        raise HTTPException(400, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(500, f"{type(exc).__name__}: {exc}") from exc
+    if entry is None:
+        _not_found()
+    return {"ok": True, "entry": entry}
+
+
+@router.post("/remote/processes/{process_id}/stop")
+def stop_remote_process(process_id: str):
+    from . import remote_access
+    return {"result": remote_access.stop_process(process_id), "processes": remote_access.list_processes()}
 
 
 # ---------- shutdown ----------
