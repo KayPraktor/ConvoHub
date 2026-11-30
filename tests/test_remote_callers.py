@@ -38,6 +38,7 @@ def test_unchecked_without_googles_list(monkeypatch):
     assert remote.classify_ip("203.0.113.5") == "unchecked"  # no false alarm when the list couldn't be loaded
 
 
+@pytest.mark.real_ranges_loader
 def test_ranges_are_downloaded_kept_and_refreshed(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", tmp_path)
     monkeypatch.setitem(remote._ranges, "goog", [])

@@ -22,3 +22,14 @@ def _no_real_keychain(monkeypatch):
     (tests/test_platform.py has a real Keychain test, run only with CONVOHUB_TEST_KEYCHAIN=1.)"""
     if os.environ.get("CONVOHUB_TEST_KEYCHAIN") != "1":
         monkeypatch.setenv("CONVOHUB_NO_KEYCHAIN", "1")
+
+
+@pytest.fixture(autouse=True)
+def _no_google_ranges_download(monkeypatch, request):
+    """Starting the online-address server loads Google's IP list in a background thread. In tests that thread
+    could outlive its test and overwrite another test's ranges halfway through (it did on macOS CI), and it
+    would write to the real data folder. Only the test marked real_ranges_loader runs the real loader."""
+    if request.node.get_closest_marker("real_ranges_loader"):
+        return
+    from convohub import remote
+    monkeypatch.setattr(remote, "load_google_ranges", lambda fetch=True: bool(remote._ranges["goog"]))

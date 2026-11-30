@@ -30,4 +30,5 @@ package = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["real_ranges_loader: runs the real Google IP-range loader (tests/conftest.py)"]
 pythonpath = ["."]
