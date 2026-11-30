@@ -31,7 +31,8 @@ URL = f"http://{config.HOST}:{config.PORT}"
 HEADLESS = sys.stdout is None or config.MAC_APP
 QUIET = "--quiet" in sys.argv  # the installer stops a running copy without any pop-up
 SERVE = "--serve" in sys.argv  # the background server: it never shows message boxes (the launcher does)
-START_TIMEOUT_S = 30.0
+# The first start after installing can be slow: Windows Defender scans the new program files once.
+START_TIMEOUT_S = 90.0
 
 
 def _log_path():

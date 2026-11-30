@@ -71,6 +71,10 @@ def free_port() -> int:
 @pytest.fixture
 def served(tmp_path, monkeypatch, ranges):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "callers.db")
+    monkeypatch.setattr(config, "DATA_DIR", tmp_path)
+    # The server's start-up loads Google's real list in the background; it must not replace the test ranges
+    # halfway through (that raced on macOS CI), nor write to the real data folder.
+    monkeypatch.setattr(remote, "load_google_ranges", lambda fetch=True: True)
     db.init_db()
     r = remote.Remote()
     port = free_port()
