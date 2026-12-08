@@ -23,6 +23,8 @@ DEFAULTS = {
     "remote_mode": "quick",
     "remote_host": "",         # e.g. convohub.example.com
     "remote_autostart": False, # fixed mode: turn the address on whenever ConvoHub starts (DECISIONS #85)
+    # Agents Gemini may hand a task to (delegate.py, DECISIONS #91): [{"name", "command" with {task}, "folder"}].
+    "delegate_agents": [],
 }
 
 
@@ -109,4 +111,10 @@ def validate(new: dict) -> dict:
         if not isinstance(items, list) or not all(isinstance(x, str) and "/" in x for x in items):
             raise SettingsError(t("settings.always_allow_broken"))
         clean["mcp_always_allow"] = list(dict.fromkeys(items))
+    if "delegate_agents" in new:
+        from .. import delegate
+        try:
+            clean["delegate_agents"] = delegate.validate(new["delegate_agents"] or [])
+        except delegate.AgentError as exc:
+            raise SettingsError(str(exc)) from exc
     return clean

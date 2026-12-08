@@ -48,5 +48,6 @@ When you have continued a conversation in ConvoHub and want to go back to the sa
 
 - **"ConvoHub isn't running":** open ConvoHub.
 - **"Click Accept in ConvoHub":** see step 5 above.
-- **"No messages found":** the site has probably changed the structure of its page. The extension saves a report of the page **structure** (without the message text) in ConvoHub's data folder: `extension-diagnose.json`. You can open an Issue on GitHub and attach that file.
+- **"Saved the whole page text (messages not separated)":** the site has probably changed the structure of its page. The extension first tries the site's own markers, then common "who wrote this" markers; if neither finds both sides of the chat, it saves the text of the conversation area as one block (like a paste), so nothing is lost. It never replaces a copy that already has separate messages, and once the messages are found again they replace the block. It also saves a report of the page **structure** (without the message text) in ConvoHub's data folder: `extension-diagnose.json`. You can open an Issue on GitHub and attach that file.
+- **"No messages found":** not even the page text could be read (the page may not have finished loading). Try again in a few seconds.
 - **After updating ConvoHub:** click the extension's reload button in `chrome://extensions` and refresh the chat page.

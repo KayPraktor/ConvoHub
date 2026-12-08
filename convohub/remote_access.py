@@ -129,7 +129,7 @@ def set_auto(mode: str) -> dict:
 @dataclass
 class Request:
     id: str
-    kind: str                # write | edit | mkdir | command | start_process | note
+    kind: str                # write | edit | mkdir | command | start_process | note | agent
     title: str               # one line for the card
     preview: dict
     run: object = field(repr=False)  # callable -> str
@@ -377,6 +377,11 @@ async def submit(kind: str, title: str, preview: dict, run) -> str:
     with _lock:
         _requests[r.id] = r
         _expire_old()
+    try:
+        from . import notify
+        notify.approval_needed(title)  # the window may be hidden in the tray
+    except Exception:
+        pass
     await asyncio.to_thread(r.event.wait, WAIT_S)
     if r.status in ("done", "error", "denied", "expired"):
         return r.result

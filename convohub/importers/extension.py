@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 from .. import handoff, library
 from ..i18n import t
-from ..text import guess_title
+from ..text import clean_pasted, guess_title
 
 # host, path regex (must capture the whole conversation path), source
 _PATTERNS = [
@@ -71,16 +71,41 @@ def merge(old: list[dict], new: list[dict]) -> tuple[list[dict], str]:
     return old, "unaligned"
 
 
-def sync(conn, url: str, title: str | None, messages: list[dict], full: bool) -> dict:
+def _sync_page_text(conn, source: str, curl: str, title: str | None, text: str) -> dict:
+    """The extension couldn't tell the messages apart (the site changed its page): keep the conversation
+    as one block of text, like a paste. A copy that already has separate messages is never replaced by it;
+    a later sync that does find messages replaces the text (merge with no stored messages = append all)."""
+    text = clean_pasted(text)
+    if not text:
+        raise SyncError(t("import.ext_no_messages"))
+    row = conn.execute(
+        "SELECT c.id, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) AS n "
+        "FROM conversations c WHERE c.source_url = ? AND c.import_method = 'extension'", (curl,)
+    ).fetchone()
+    if not row:
+        conv_id = library.create_conversation(
+            conn, title=(title or "").strip() or guess_title(text), source=source,
+            import_method="extension", source_url=curl, raw_text=text,
+        )
+        return {"id": conv_id, "mode": "page_text", "added": 0, "total": 0}
+    if row["n"]:
+        return {"id": row["id"], "mode": "kept", "added": 0, "total": row["n"]}
+    library.replace_content(conn, row["id"], text)
+    return {"id": row["id"], "mode": "page_text", "added": 0, "total": 0}
+
+
+def sync(conn, url: str, title: str | None, messages: list[dict], full: bool, page_text: str | None = None) -> dict:
     """Create or update the conversation for this page.
 
     full=True means the extension loaded the whole history (the user pressed the button): if it can't be
-    aligned with what we have, the page wins.
+    aligned with what we have, the page wins. page_text is the fallback when no messages were found.
     """
     found = canonical(url)
     if not found:
         raise SyncError(t("import.ext_unsupported_page"))
     source, curl = found
+    if not messages and page_text and full:
+        return _sync_page_text(conn, source, curl, title, page_text)
     messages = [{"role": m["role"], "content": m["content"].strip()} for m in messages
                 if m.get("role") in ("user", "assistant") and (m.get("content") or "").strip()]
     for m in messages:  # a handoff pasted from ConvoHub: don't store its content twice

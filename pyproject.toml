@@ -1,6 +1,6 @@
 [project]
 name = "convohub"
-version = "0.5.0"
+version = "0.6.0"
 description = "Personal, local-first library of AI chat conversations, with chat via OpenRouter."
 requires-python = ">=3.13"
 dependencies = [

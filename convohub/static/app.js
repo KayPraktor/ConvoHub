@@ -465,7 +465,7 @@ async function openChat(id) {
   const modelChipText = monoEl("");
   const modelLed = el("span", { class: "led", "aria-hidden": "true" });
   const modelChip = el("button", { class: "chip", type: "button", title: t("chat.model_chip_title"),
-    onclick: () => { modelInput.focus(); modelInput.select(); } }, modelLed, modelChipText);
+    onclick: () => openModels() }, modelLed, modelChipText);
   const syncModelChip = () => {
     const v = modelInput.value.trim();
     modelChipText.textContent = v || t("chat.no_model");
@@ -610,7 +610,7 @@ async function openChat(id) {
       while (i < messages.length && (messages[i].kind === "panel" || messages[i].kind === "synthesis")) group.push(messages[i++]);
       i--;
       list.append(panelView(group.filter((m) => m.kind === "panel").map((m) => m.model),
-        group.find((m) => m.kind === "synthesis")?.model, group).node);
+        group.find((m) => m.kind === "synthesis")?.model, group, continueWith).node);
     } else {
       list.append(messageEl(messages[i]));
     }
@@ -642,7 +642,6 @@ async function openChat(id) {
   };
   setSending(false);
   const estimateLine = el("span", { class: "est" });
-  const multiPill = el("button", { class: "cpill", type: "button", title: t("panel.add_first") });
 
   let estTimer;
   let estSeq = 0;
@@ -653,7 +652,7 @@ async function openChat(id) {
       try {
         const est = await api(`/chats/${id}/estimate`, {
           method: "POST",
-          json: { draft: input.value, model: modelInput.value.trim() || null, models: panelCfg.extra, memory: memoryToggle.checked },
+          json: { draft: input.value, model: modelInput.value.trim() || null, models: panelCfg.extra.filter((x) => x.trim()), memory: memoryToggle.checked },
         });
         if (seq !== estSeq) return; // a newer estimate is on its way
         // the full breakdown goes into the tooltip; the line itself stays short
@@ -666,11 +665,12 @@ async function openChat(id) {
         const notListed = modelInput.value.trim() && !est.model && state.models.length;
         if (notListed) parts.push(t("est.not_listed"));
         if (est.over_context) parts.push(t("est.over"));
-        // short line: "≈ 2.1k tokens · ×2 · $0.0006" (each piece isolated, so Persian words don't reorder the numbers)
+        // short line: just "≈ $0.0006" (or "≈ 2.1k tokens" without a price); the full breakdown is in the tooltip
         const piece = (text, dir = "ltr") => el("span", { dir }, text);
-        const short = [piece((est.over_context || notListed ? "⚠ " : "") + "≈ " + fmtK(est.total_tokens)), " ", piece(t("est.tokens_word"), I18N.dir)];
-        if (est.models_count) short.push(" · ", piece(`×${est.models_count}`));
-        if (est.input_cost !== undefined && est.input_cost !== null) short.push(" · ", piece(fmtCost(est.input_cost)));
+        const warnMark = est.over_context || notListed ? "⚠ " : "";
+        const short = est.input_cost !== undefined && est.input_cost !== null
+          ? [piece(warnMark + "≈ " + fmtCost(est.input_cost))]
+          : [piece(warnMark + "≈ " + fmtK(est.total_tokens)), " ", piece(t("est.tokens_word"), I18N.dir)];
         estimateLine.replaceChildren(...short);
         estimateLine.title = parts.join("\n");
         estimateLine.classList.toggle("warn", !!(est.over_context || notListed));
@@ -690,9 +690,9 @@ async function openChat(id) {
     const content = input.value.trim();
     const model = modelInput.value.trim();
     if (!content) return;
-    if (!model) { notify(t("chat.need_model")); modelInput.focus(); return; }
+    if (!model) { notify(t("chat.need_model")); openModels(); return; }
     store.set("model", model);
-    if (panelCfg.extra.length) return sendPanel(content, model);
+    if (panelCfg.extra.some((x) => x.trim())) return sendPanel(content, model);
     const placeholder = list.querySelector(".empty");
     if (placeholder) placeholder.remove();
 
@@ -811,58 +811,132 @@ async function openChat(id) {
     api(`/chats/${id}`).then((d) => { titleEl.textContent = d.chat.title; chat.title = d.chat.title; }).catch(() => {});
   }
 
-  // ---------- multi-model (panel): set up in a row inside the composer, only while it's on ----------
+  // ---------- models: every model of this chat as a chip in the bar, one small editor for all (DECISIONS #98) ----------
   const panelKey = `panel:${id}`;
   const panelCfg = (() => {
     try { return { extra: [], orchestrator: "", ...JSON.parse(store.get(panelKey) || "{}") }; } catch { return { extra: [], orchestrator: "" }; }
   })();
-  const panelRow = el("div", { class: "panel-row" });
-  const savePanel = () => {
-    panelCfg.extra = panelCfg.extra.map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i);
-    store.set(panelKey, JSON.stringify(panelCfg));
-    renderPanelBar();
-    updateEstimate();
-  };
   const modelField = (value, onChange, placeholder = t("panel.model")) => {
     const f = el("input", { type: "text", list: "models-dl", value, placeholder, spellcheck: "false", class: "model-field", "aria-label": placeholder });
     f.addEventListener("change", () => onChange(f.value.trim()));
     return f;
   };
-  const addExtra = () => {
-    if (panelCfg.extra.length >= 3) { panelRow.querySelector(".model-field")?.focus(); return; }
-    panelCfg.extra.push("");
-    renderPanelBar();
-    panelRow.querySelectorAll(".chip .model-field")[panelCfg.extra.length - 1]?.focus();
+  const savePanel = () => {
+    panelCfg.extra = panelCfg.extra.map((x) => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i);
+    store.set(panelKey, JSON.stringify(panelCfg));
+    renderModels();
+    updateEstimate();
   };
-  multiPill.addEventListener("click", addExtra);
-  function renderPanelBar() {
-    const on = panelCfg.extra.length > 0;
-    panelRow.replaceChildren();
-    panelRow.hidden = !on;
-    multiPill.classList.toggle("on", on);
-    multiPill.replaceChildren(icon(on ? "layers" : "plus"), on ? tn("panel.pill_on", panelCfg.extra.length) : t("panel.pill"));
-    agentToggle.disabled = on;
-    agentPill.title = on ? t("panel.no_tools") : t("chat.agent_title");
-    if (!on) return;
-    panelRow.append(el("span", { class: "label" }, icon("layers"), t("panel.other_models")));
-    panelCfg.extra.forEach((m, i) => {
-      panelRow.append(el("span", { class: "chip" },
-        modelField(m, (v) => { panelCfg.extra[i] = v; savePanel(); }),
-        el("button", { class: "ref-x", type: "button", title: t("common.remove"), "aria-label": t("common.remove"),
-          onclick: () => { panelCfg.extra.splice(i, 1); savePanel(); } }, icon("x"))));
-    });
-    if (panelCfg.extra.length < 3) panelRow.append(el("button", { type: "button", onclick: addExtra }, t("panel.add")));
-    panelRow.append(el("span", { class: "sep" }, t("panel.synth_with")),
-      modelField(panelCfg.orchestrator, (v) => { panelCfg.orchestrator = v; savePanel(); }, t("panel.no_synth")));
+  const modelsBox = el("div", { class: "models" });
+  const modelsPop = el("div", { class: "models-pop", role: "dialog", "aria-label": t("models.title"), hidden: true });
+  const modelsWrap = el("div", { class: "models-wrap" }, modelsBox, modelsPop);
+  // the editor closes when focus leaves it (a click elsewhere) or on Esc
+  modelsWrap.addEventListener("focusout", () => setTimeout(() => {
+    if (!modelsWrap.contains(document.activeElement)) closeModels();
+  }, 0));
+  modelsPop.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    e.stopPropagation(); // a chat isn't a dialog, but don't let Esc reach anything else
+    closeModels();
+    modelsBox.querySelector(".mchip-main")?.focus();
+  });
+
+  function openModels(focus = null) {
+    renderPop();
+    modelsPop.hidden = false;
+    modelsBox.querySelector(".mchip-main")?.setAttribute("aria-expanded", "true");
+    const f = (typeof focus === "string" && modelsPop.querySelector(focus)) || modelInput;
+    f.focus();
+    if (f.select) f.select();
   }
-  renderPanelBar();
+  function closeModels() {
+    if (modelsPop.hidden) return;
+    modelsPop.hidden = true;
+    if (panelCfg.extra.some((x) => !x.trim())) savePanel();
+    modelsBox.querySelector(".mchip-main")?.setAttribute("aria-expanded", "false");
+  }
+  const addExtra = () => {
+    if (panelCfg.extra.length >= 3) return openModels(".models-extra .model-field");
+    panelCfg.extra.push("");
+    openModels(`.models-extra [data-i="${panelCfg.extra.length - 1}"]`);
+  };
+  const removeExtra = (i) => {
+    panelCfg.extra.splice(i, 1);
+    savePanel();
+    if (!modelsPop.hidden) renderPop();
+  };
+
+  // the editor: main model, other models (several answers side by side), synthesis
+  function renderPop() {
+    const extras = panelCfg.extra.map((m, i) => {
+      const f = modelField(m, (v) => { panelCfg.extra[i] = v; savePanel(); });
+      f.dataset.i = String(i);
+      return el("div", { class: "models-line" }, f,
+        el("button", { class: "ref-x", type: "button", title: t("common.remove"), "aria-label": t("common.remove"),
+          onclick: () => removeExtra(i) }, icon("x")));
+    });
+    const multi = panelCfg.extra.length > 0;
+    modelsPop.replaceChildren(
+      el("label", { class: "models-label" }, t("models.main")),
+      el("div", { class: "models-line" }, modelInput),
+      el("div", { class: "models-label" }, t("models.others"), el("span", { class: "hint" }, t("models.others_hint"))),
+      el("div", { class: "models-extra" }, ...extras,
+        panelCfg.extra.length < 3 ? el("button", { class: "models-add", type: "button", onclick: addExtra }, icon("plus"), t("panel.add_first").replace(/^\+\s*/, "")) : null),
+      multi ? el("label", { class: "models-label" }, t("panel.synth_with").replace(/:$/, "")) : null,
+      multi ? el("div", { class: "models-line" }, modelField(panelCfg.orchestrator, (v) => { panelCfg.orchestrator = v; savePanel(); }, t("panel.no_synth"))) : null);
+  }
+
+  // the chips: the chat's model first, then the other models; a click opens the editor at that model
+  function renderModels() {
+    const main = modelInput.value.trim();
+    const multi = panelCfg.extra.some((x) => x.trim());
+    const chips = [el("button", { class: "mchip mchip-main", type: "button", "aria-haspopup": "dialog", "aria-expanded": String(!modelsPop.hidden),
+      title: main ? t("models.main_title", { model: main }) : t("chat.model_label"), onclick: () => (modelsPop.hidden ? openModels() : closeModels()) },
+      el("span", { class: "led" + (main && state.keySet ? "" : " off"), "aria-hidden": "true" }),
+      main ? el("span", { class: "mchip-name", dir: "ltr" }, shortModel(main)) : el("span", { class: "mchip-empty" }, t("chat.model_placeholder")),
+      icon("chevron"))];
+    panelCfg.extra.forEach((m, i) => {
+      if (!m) return;
+      chips.push(el("span", { class: "mchip extra" },
+        el("button", { class: "mchip-name", type: "button", dir: "ltr", title: m, onclick: () => openModels(`.models-extra [data-i="${i}"]`) }, shortModel(m)),
+        el("button", { class: "mchip-x", type: "button", title: t("common.remove"), "aria-label": t("chat.ref_remove", { title: m }),
+          onclick: () => removeExtra(i) }, icon("x"))));
+    });
+    if (multi && panelCfg.orchestrator) {
+      chips.push(el("button", { class: "mchip synth", type: "button", title: t("models.synth_title", { model: panelCfg.orchestrator }),
+        onclick: () => openModels(".models-pop > .models-line:last-child .model-field") }, "Σ"));
+    }
+    if (panelCfg.extra.filter(Boolean).length < 3) {
+      chips.push(el("button", { class: "mchip-add", type: "button", title: t("panel.add_first"), "aria-label": t("panel.add_first"), onclick: addExtra }, icon("plus")));
+    }
+    modelsBox.replaceChildren(...chips);
+    // several models answer without tools, so agent mode steps aside (hidden, not just greyed out)
+    agentToggle.disabled = multi;
+    agentPill.hidden = multi;
+  }
+  modelInput.addEventListener("input", renderModels);
+  renderPop(); // puts the model field in the page (hidden until the editor opens)
+  renderModels();
+
+  // "Continue with this model" under an answer: that model becomes the chat's model, the other models leave
+  // (the multi-model row closes), and the cursor goes to the message box.
+  function continueWith(model) {
+    modelInput.value = model;
+    modelInput.dispatchEvent(new Event("input"));
+    modelInput.dispatchEvent(new Event("change"));
+    if (panelCfg.extra.length) { panelCfg.extra = []; savePanel(); }
+    notify(t("panel.continued", { model: shortModel(model) }));
+    input.focus();
+  }
 
   async function sendPanel(content, model) {
-    const models = [model, ...panelCfg.extra.filter((m) => m !== model)];
+    const extra = panelCfg.extra.filter((m) => m.trim());
+    const models = [model, ...extra.filter((m) => m !== model)];
     const placeholder = list.querySelector(".empty");
     if (placeholder) placeholder.remove();
     list.append(messageEl({ role: "user", content }));
-    const pv = panelView(models, panelCfg.orchestrator || null);
+    const pv = panelView(models, panelCfg.orchestrator || null, null, continueWith);
     list.append(pv.node);
     scroller.scrollTop = scroller.scrollHeight;
     input.value = "";
@@ -874,7 +948,7 @@ async function openChat(id) {
     let lastRender = 0;
     try {
       await readSSE(`/api/chats/${id}/messages`,
-        { content, model, models: panelCfg.extra, orchestrator: panelCfg.orchestrator || null, memory: memoryToggle.checked },
+        { content, model, models: extra, orchestrator: panelCfg.orchestrator || null, memory: memoryToggle.checked },
         ctrl.signal, (ev) => {
           pv.handle(ev);
           const now = performance.now();
@@ -895,19 +969,17 @@ async function openChat(id) {
 
   const composer = el("div", { class: "composer" },
     el("div", { class: "composer-inner" },
-      panelRow,
       refsRow,
       input,
       agentWarn,
       el("div", { class: "bar" },
-        el("span", { class: "model-pill" }, modelInput, icon("chevron")),
-        agentPill, memPill, multiPill,
+        modelsWrap, memPill, agentPill,
         el("span", { class: "bar-end" }, estimateLine, sendBtn))));
 
   view.append(header, scroller, composer);
   scroller.scrollTop = scroller.scrollHeight;
   updateEstimate();
-  (modelInput.value ? input : modelInput).focus();
+  if (modelInput.value) input.focus(); else openModels();
 }
 
 function usageEl(m) {
@@ -992,21 +1064,98 @@ function usageText(u) {
   return bits.join(" · ");
 }
 
-// models: the panel; orchestrator: synthesis model or null; stored: saved messages to show instead of streaming.
-function panelView(models, orchestrator, stored = null) {
+// Short model name for a tab: "anthropic/claude-fable-5.2" -> "claude-fable-5.2".
+const shortModel = (m) => (m || "").split("/").pop();
+
+// How several answers are shown (DECISIONS #97): "tabs" (one at a time, full reading width) or "side" (side by side,
+// wider than the chat column, each answer scrolling on its own). The choice is remembered.
+const PANEL_VIEW_KEY = "panelView";
+
+// models: the panel; orchestrator: synthesis model or null; stored: saved messages to show instead of streaming;
+// onContinue(model): "continue with this model" (the chat goes on with that model alone).
+function panelView(models, orchestrator, stored = null, onContinue = null) {
+  const node = el("div", { class: "panel" });
+  const setView = (v) => {
+    node.dataset.view = v;
+    modeBtn.replaceChildren(icon(v === "side" ? "list" : "layers"), v === "side" ? t("panel.view_tabs") : t("panel.view_side"));
+    modeBtn.title = v === "side" ? t("panel.view_tabs_title") : t("panel.view_side_title");
+  };
+  const modeBtn = el("button", { class: "panel-mode", type: "button" });
+  modeBtn.addEventListener("click", () => {
+    const v = node.dataset.view === "side" ? "tabs" : "side";
+    store.set(PANEL_VIEW_KEY, v);
+    setView(v);
+  });
+
   const makeBox = (cls, head) => {
     const body = el("div", { class: "panel-body" }, stored ? null : el("span", { class: "spinner" }));
-    const meta = el("div", { class: "msg-meta" });
-    const node = el("div", { class: cls }, head, body, meta);
-    return { node, body, meta, text: "", dirty: false, done: false };
+    const meta = el("span", { class: "msg-meta", dir: "ltr" });
+    const foot = el("div", { class: "panel-foot" }, meta);
+    const node = el("div", { class: cls }, head, body, foot);
+    return { node, body, meta, foot, text: "", dirty: false, done: false, error: false, usage: null };
   };
-  const cols = models.map((m) => ({ model: m, ...makeBox("panel-col", el("div", { class: "panel-head", dir: "ltr" }, m)) }));
+  const copyBtn = (b) => el("button", { class: "panel-act", type: "button", onclick: async (e) => {
+    const btn = e.currentTarget;
+    try {
+      await navigator.clipboard.writeText(b.text);
+      btn.textContent = t("common.copied");
+      setTimeout(() => (btn.textContent = t("common.copy")), 1500);
+    } catch { notify(t("common.copy_failed")); }
+  } }, t("common.copy"));
+  const addActions = (b, model) => {
+    if (b.foot.querySelector(".panel-act") || !b.text) return;
+    b.foot.append(el("span", { class: "sp" }), copyBtn(b));
+    if (onContinue && model) {
+      b.foot.append(el("button", { class: "panel-act", type: "button", title: t("panel.continue_title"),
+        onclick: () => onContinue(model) }, t("panel.continue")));
+    }
+  };
+
+  // tabs: one per model, with a short state (writing…, failed, or its cost)
+  const tabs = el("div", { class: "panel-tabs", role: "tablist", "aria-label": t("panel.answers") });
+  const cols = models.map((m, i) => {
+    const tab = el("button", { class: "panel-tab", type: "button", role: "tab", dir: "ltr", title: m },
+      el("span", { class: "panel-tab-name" }, shortModel(m)), el("span", { class: "panel-tab-state" }));
+    const col = { model: m, tab, ...makeBox("panel-col", el("div", { class: "panel-head", dir: "ltr", title: m }, m)) };
+    col.node.setAttribute("role", "tabpanel");
+    tab.addEventListener("click", () => select(i));
+    tab.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const dir = getComputedStyle(node).direction === "rtl" ? -step : step;
+      const j = (i + dir + models.length) % models.length;
+      select(j);
+      cols[j].tab.focus();
+    });
+    tabs.append(tab);
+    return col;
+  });
+  function select(i) {
+    cols.forEach((c, j) => {
+      c.tab.classList.toggle("active", i === j);
+      c.tab.setAttribute("aria-selected", i === j);
+      c.tab.tabIndex = i === j ? 0 : -1;
+      c.node.classList.toggle("active", i === j);
+    });
+  }
+  const tabState = (c) => {
+    const st = c.tab.querySelector(".panel-tab-state");
+    c.tab.classList.toggle("failed", c.error);
+    if (!c.done && !stored) { st.replaceChildren(el("span", { class: "spinner" })); return; }
+    st.textContent = c.error ? "⚠" : !c.text ? "–" : c.usage && c.usage.cost != null ? fmtCost(c.usage.cost) : "✓";
+  };
+
   const grid = el("div", { class: "panel-grid" }, cols.map((c) => c.node));
   grid.style.setProperty("--cols", String(Math.min(models.length, 3)));
-  const node = el("div", { class: "panel" }, grid);
+  node.append(el("div", { class: "panel-bar" }, tabs, modeBtn), grid);
+  select(0);
+  setView(store.get(PANEL_VIEW_KEY) === "side" ? "side" : "tabs");
+
   let synth = null;
   const makeSynth = (model) => {
     synth = makeBox("panel-synth", el("div", { class: "panel-head" }, t("panel.synth_head"), el("span", { dir: "ltr" }, model)));
+    synth.model = model;
     node.append(synth.node);
   };
   const slot = (s) => (s === "s" ? synth : cols[s]);
@@ -1018,11 +1167,15 @@ function panelView(models, orchestrator, stored = null) {
       else box = cols.find((c) => c.model === m.model && !c.text);
       if (!box) continue;
       box.text = m.content;
+      box.done = true;
+      box.usage = m;
       box.body.innerHTML = renderMarkdown(m.content);
       box.meta.textContent = usageText(m);
+      addActions(box, box.model);
     }
     for (const c of cols) if (!c.text) c.body.append(el("span", { class: "hint" }, t("panel.not_saved")));
   }
+  for (const c of cols) tabState(c);
 
   return {
     node,
@@ -1036,10 +1189,13 @@ function panelView(models, orchestrator, stored = null) {
         if (!b) return;
         b.done = true;
         b.dirty = true;
+        b.usage = ev.usage || null;
+        b.error = !!ev.error;
         b.meta.textContent = usageText(ev.usage);
-        if (ev.error) b.meta.append(el("div", { class: "error" }, "⚠ " + ev.error));
+        if (ev.error) b.foot.append(el("div", { class: "error" }, "⚠ " + ev.error));
+        if (b.tab) tabState(b);
       } else if (ev.type === "done" && ev.usage && ev.usage.cost) {
-        node.append(el("div", { class: "msg-meta" }, t("panel.total", { usage: usageText(ev.usage) })));
+        node.append(el("div", { class: "msg-meta panel-total", dir: "auto" }, t("panel.total", { usage: usageText(ev.usage) })));
       }
     },
     flush() {
@@ -1047,11 +1203,15 @@ function panelView(models, orchestrator, stored = null) {
         if (!b.dirty) continue;
         b.body.innerHTML = b.text ? renderMarkdown(b.text) : (b.done ? "" : '<span class="spinner"></span>');
         b.dirty = false;
+        if (b.done) addActions(b, b.model);
       }
     },
     finish() {
       for (const b of [...cols, synth].filter(Boolean)) {
         if (!b.text) b.body.replaceChildren(el("span", { class: "hint" }, t("panel.no_answer")));
+        b.done = true;
+        addActions(b, b.model);
+        if (b.tab) tabState(b);
       }
     },
     fail(msg) { node.append(el("div", { class: "error" }, "⚠ " + msg)); },
@@ -1316,8 +1476,28 @@ async function openAgentSettings() {
     notify(err.message);
     return;
   }
+  renderSettingsStates();
   dlg.showModal();
 }
+
+// One short state per row of the agent settings (DECISIONS #96), kept current while typing.
+function renderSettingsStates() {
+  const lines = (id) => $(id).value.split("\n").map((x) => x.trim()).filter(Boolean).length;
+  const count = (n, key) => (n ? t(key, { n: fa(n) }) : t("settings.state_none"));
+  const put = (id, text, ok) => { const e = $(id); e.textContent = text; e.classList.toggle("ok", ok); };
+  const nf = lines("#set-folders");
+  put("#set-folders-state", count(nf, "settings.n_folders"), nf > 0);
+  const ns = $("#set-skill-list").querySelectorAll("li:not(.hint)").length;
+  put("#set-skills-state", count(ns, "settings.n_skills"), ns > 0);
+  let nm = 0;
+  try { const j = JSON.parse($("#set-mcp").value || "{}"); nm = Object.keys(j.mcpServers || j).length; } catch {}
+  put("#set-mcp-state", count(nm, "settings.n_servers"), nm > 0);
+  const na = $("#set-always").querySelectorAll("li:not(.hint)").length;
+  put("#set-always-state", count(na, "settings.n_tools"), false);
+  const paired = !!$("#set-ext-id").value.trim();
+  put("#set-ext-state", t(paired ? "settings.ext_on" : "settings.ext_off"), paired);
+}
+for (const id of ["#set-folders", "#set-skills", "#set-mcp", "#set-ext-id"]) $(id).addEventListener("input", renderSettingsStates);
 
 function renderAlways(keys) {
   const ul = $("#set-always");
@@ -1328,6 +1508,7 @@ function renderAlways(keys) {
       el("button", { class: "link", title: t("settings.revoke"), onclick: async () => {
         const s = await api("/agent/settings", { method: "PUT", json: { mcp_always_allow: keys.filter((x) => x !== k) } });
         renderAlways(s.mcp_always_allow);
+        renderSettingsStates();
       } }, "×")));
   }
 }
@@ -1784,6 +1965,9 @@ async function openConnect(tab = "ext") {
   $("#ext-state").textContent = pairing.paired
     ? t("connect.ext_paired", { id: pairing.paired })
     : t("connect.ext_none");
+  // the install steps matter until an extension is connected; after that they fold away (DECISIONS #96)
+  $("#ext-status").classList.toggle("ok", !!pairing.paired);
+  $("#ext-steps").open = !pairing.paired;
   $("#mcp-claude").textContent = info.claude_code;
   $("#mcp-hermes").textContent = info.hermes;
   $("#mcp-opencode").textContent = info.opencode;
@@ -1796,8 +1980,29 @@ function setConnectTab(tab) {
   for (const b of document.querySelectorAll("[data-ctab]")) b.classList.toggle("active", b.dataset.ctab === tab);
   for (const s of document.querySelectorAll("[data-cpane]")) s.hidden = s.dataset.cpane !== tab;
   clearInterval(state.remoteTimer);
-  if (tab === "remote") { refreshRemote(); loadFixed(); loadRemoteFiles(); }
+  if (tab === "remote") { refreshRemote(); loadFixed(); loadRemoteFiles(); loadAgents(); }
 }
+
+// Rows that open in place (Gemini pane, other tools, agent settings; DECISIONS #95, #96): a closed part slides shut and can't be tabbed into.
+function setReveal(box, open) {
+  box.classList.toggle("open", open);
+  box.inert = !open;
+}
+for (const box of document.querySelectorAll(".rreveal")) setReveal(box, box.classList.contains("open"));
+for (const head of document.querySelectorAll(".rrow-head")) {
+  head.addEventListener("click", () => {
+    const row = head.closest(".rrow");
+    const open = !row.classList.contains("open");
+    row.classList.toggle("open", open);
+    head.setAttribute("aria-expanded", open);
+    setReveal(row.querySelector(".rreveal"), open);
+  });
+}
+$("#rhow-btn").addEventListener("click", (e) => {
+  const open = !$("#rhow").classList.contains("open");
+  setReveal($("#rhow"), open);
+  e.currentTarget.setAttribute("aria-expanded", open);
+});
 
 // Optional: what Gemini may do on this computer through the online address (each part off by default).
 const rfiles = { data: null };
@@ -1820,7 +2025,7 @@ function renderRemoteFiles(f) {
   const what = [...fileWhat, f.notes && t("rfiles.what_notes")].filter(Boolean);
   const where = f.scope === "computer" ? t("rfiles.where_computer") : t("rfiles.where_folders", { n: fa(f.folders.length) });
   const usable = (fileWhat.length && (f.scope === "computer" || f.folders.length)) || f.notes;
-  $("#rfiles-state").textContent = usable ? t("rfiles.state", { what: what.join("، "), where }) : t("rfiles.off");
+  $("#rfiles-state").textContent = usable ? t("rfiles.state", { what: what.join(I18N.lang === "fa" ? "، " : ", "), where }) : t("rfiles.off");
   $("#rstep-files").classList.toggle("done", !!usable);
   renderAuto(f.auto);
 }
@@ -1830,6 +2035,10 @@ function renderAuto(a) {
   const st = $("#rauto-state");
   st.textContent = !a.on ? t("rauto.off") : a.session ? t("rauto.session") : t("rauto.until", { time: fmtTime(a.until) });
   st.classList.toggle("warn-text", a.on);
+  const sum = $("#rauto-summary");
+  sum.textContent = t(a.on ? "rauto.sum_on" : "rauto.sum_off");
+  sum.classList.toggle("ok", !a.on);
+  sum.classList.toggle("warn", a.on);
 }
 
 async function loadRemoteFiles() {
@@ -1842,6 +2051,15 @@ for (const r of document.querySelectorAll('input[name="rfiles-scope"]')) {
   r.addEventListener("change", () => { $("#rfiles-folders").disabled = r.value === "computer" && r.checked; });
 }
 
+// Every switch and choice saves at once; typed folders save when the field is left (the button shows meanwhile).
+for (const inp of document.querySelectorAll('#rstep-files input[type="checkbox"], input[name="rfiles-scope"]')) {
+  inp.addEventListener("change", () => $("#rfiles-save").click());
+}
+$("#rfiles-folders").addEventListener("input", (e) => {
+  $("#rfiles-save").hidden = e.target.value === (rfiles.data?.folders || []).join("\n");
+});
+$("#rfiles-folders").addEventListener("change", () => $("#rfiles-save").click());
+
 $("#rfiles-save").addEventListener("click", async () => {
   const folders = $("#rfiles-folders").value.split("\n").map((x) => x.trim()).filter(Boolean);
   const scope = document.querySelector('input[name="rfiles-scope"]:checked')?.value || "folders";
@@ -1852,10 +2070,16 @@ $("#rfiles-save").addEventListener("click", async () => {
   const anything = body.enabled || body.changes || body.commands;
   if (anything && scope === "folders" && !folders.length) { msg.textContent = t("rfiles.no_folders"); msg.classList.add("error"); return; }
   if (anything && scope === "computer" && rfiles.data?.scope !== "computer"
-      && !(await askConfirm(t("rfiles.computer_confirm"), t("common.ok")))) return;
+      && !(await askConfirm(t("rfiles.computer_confirm"), t("common.ok")))) {
+    if (rfiles.data) renderRemoteFiles(rfiles.data);  // back to what is saved
+    return;
+  }
   try {
     renderRemoteFiles(await api("/remote/files", { method: "PUT", json: body }));
+    $("#rfiles-save").hidden = true;
     msg.textContent = t("rfiles.saved");
+    clearTimeout(rfiles.msgTimer);
+    rfiles.msgTimer = setTimeout(() => { if (msg.textContent === t("rfiles.saved")) msg.textContent = ""; }, 2500);
   } catch (err) {
     msg.textContent = err.message;
     msg.classList.add("error");
@@ -1885,6 +2109,13 @@ function geminiRequestCard(r) {
     body.append(el("code", { dir: "ltr" }, p.path), p.exists ? el("span", { class: "hint" }, " · " + t("greq.folder_exists")) : "");
   } else if (r.kind === "note") {
     body.append(el("b", { dir: "auto" }, p.title || ""), el("div", { class: "greq-note", dir: "auto" }, p.text || ""));
+  } else if (r.kind === "agent") {
+    body.append(el("b", { dir: "auto" }, `${p.agent}: ${p.title || ""}`),
+      el("div", { class: "greq-note", dir: "auto" }, p.task || ""),
+      el("div", { class: "hint" }, t("greq.in", { cwd: p.cwd || "" })),
+      p.model ? el("div", { class: "hint" }, t("greq.model", { model: p.model })) : "",
+      el("pre", { class: "greq-cmd", dir: "ltr" }, p.command || ""),
+      el("div", { class: "hint warn-text" }, t("greq.agent_warn")));
   } else {
     body.append(el("pre", { class: "greq-cmd", dir: "ltr" }, p.command || r.title),
       el("div", { class: "hint" }, t("greq.in", { cwd: p.cwd || "" })),
@@ -1915,6 +2146,210 @@ function renderProcesses(list) {
     };
     return el("li", {}, el("code", { dir: "ltr" }, p.command), " ",
       el("span", { class: "hint" }, p.running ? t("rprocs.running") : t("rprocs.exited")), " ", p.running ? stop : null);
+  }));
+}
+
+// ---------- agents Gemini can hand a task to (DECISIONS #91) ----------
+
+const agentsUi = { presets: {}, detected: [], geminiFolders: [], rows: 0 };
+
+// ---------- choosing a folder with the system's own dialog (folder_picker.py, DECISIONS #94) ----------
+
+let folderPickerOn = true; // false once the server said this system has no dialog
+
+async function pickFolder({ title = "", start = "" } = {}) {
+  try {
+    const r = await api("/pick-folder", { method: "POST", json: { title, start } });
+    if (r.supported === false) { folderPickerOn = false; notify(t("folder.pick_unsupported")); }
+    return r.path || null;
+  } catch (err) {
+    notify(err.message);
+    return null;
+  }
+}
+
+// A "Choose…" button for a folder field. For an input it replaces the value; for a textarea (one folder a line)
+// it adds a line. onPick runs after, e.g. to save.
+function folderPickButton(field, { title = "", onPick = null, compact = false } = {}) {
+  const b = el("button", { type: "button", class: "folder-pick" + (compact ? " compact" : ""), title: t("folder.pick_tip"), "aria-label": t("folder.pick_tip") },
+    "📁", compact ? null : el("span", { "data-i18n": "folder.pick" }, t("folder.pick")));
+  b.onclick = async () => {
+    if (field.disabled) return;
+    if (!folderPickerOn) return notify(t("folder.pick_unsupported"));
+    b.disabled = true;
+    b.classList.add("waiting"); // the dialog can take a few seconds to appear (browser: through PowerShell)
+    const lines = field.tagName === "TEXTAREA" ? field.value.split("\n").map((x) => x.trim()).filter(Boolean) : [];
+    const path = await pickFolder({ title, start: field.tagName === "TEXTAREA" ? lines[lines.length - 1] || "" : field.value.trim() });
+    b.disabled = false;
+    b.classList.remove("waiting");
+    if (!path) return;
+    if (field.tagName === "TEXTAREA") {
+      if (!lines.some((x) => x.toLowerCase() === path.toLowerCase())) lines.push(path);
+      field.value = lines.join("\n");
+    } else {
+      field.value = path;
+    }
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    if (onPick) onPick(path);
+  };
+  return b;
+}
+
+// The program a command runs, as a plain name ("opencode" for `opencode run {task}` and for
+// `& "E:\tools\opencode.exe" run {task}`), like delegate.program on the server.
+function agentProgram(command) {
+  let s = (command || "").trim().replace(/^&\s*/, "");
+  const q = s[0];
+  const first = q === '"' || q === "'" ? s.slice(1).split(q)[0] : s.split(/\s+/)[0];
+  return first.split(/[\\/]/).pop().toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, "");
+}
+
+function agentRow(a, { custom = false } = {}) {
+  const name = el("input", { type: "text", class: "agent-name", value: a.name || "", "aria-label": t("agents.name"), placeholder: t("agents.name"), dir: "auto" });
+  const command = el("input", { type: "text", class: "agent-command mono", value: a.command || "", "aria-label": t("agents.command"), placeholder: "my-agent --prompt {task}", dir: "ltr", spellcheck: "false" });
+  const folders = el("datalist", { id: `agent-folders-${agentsUi.rows + 1}` },
+    ...agentsUi.geminiFolders.map((f) => el("option", { value: f })));
+  const folder = el("input", { type: "text", class: "agent-folder mono", value: a.folder || "", list: folders.id, "aria-label": t("agents.folder"), placeholder: t("agents.folder"), dir: "auto", spellcheck: "false", autocomplete: "off" });
+  const folderBox = el("div", { class: "folder-field agent-folder-box" }, folder, folders,
+    folderPickButton(folder, { title: t("agents.folder_pick_title", { name: a.name || "" }), onPick: saveAgents, compact: true }));
+  const listId = `agent-models-${++agentsUi.rows}`;
+  const models = el("datalist", { id: listId });
+  const model = el("input", { type: "text", class: "agent-model mono", value: a.model || "", list: listId, "aria-label": t("agents.model"), placeholder: t("agents.model"), dir: "auto", spellcheck: "false", autocomplete: "off" });
+  const remove = el("button", { type: "button", class: "agent-remove", title: t("agents.remove"), "aria-label": t("agents.remove") }, "×");
+  // The command is set by ConvoHub for the agents it knows; only your own agents need it, so it's tucked away.
+  const known = Object.values(agentsUi.presets).some((p) => agentProgram(p.command) === agentProgram(a.command));
+  const adv = el("details", { class: "agent-adv", open: custom || !known },
+    el("summary", {}, t("agents.advanced")), command,
+    el("div", { class: "hint" }, t("agents.command_hint")));
+  const row = el("div", { class: "agent-row" }, name, model, models, folderBox, remove, adv);
+  remove.onclick = () => { row.remove(); saveAgents(); };
+  // Suggestions for the model field come from the agent itself (opencode lists its models; claude has aliases),
+  // fetched when the row appears and again after the command changes (the server keeps opencode's list a while).
+  let loadedFor = null;
+  const loadModels = async () => {
+    const cmd = command.value.trim();
+    if (!cmd || cmd === loadedFor) return;
+    loadedFor = cmd;
+    try {
+      const s = await api("/agents/models", { method: "POST", json: { command: cmd } });
+      models.replaceChildren(...(s.models || []).map((m) => el("option", { value: m })));
+      model.placeholder = s.flag || cmd.includes("{model}")
+        ? (s.example ? t("agents.model_eg", { eg: s.example }) : t("agents.model"))
+        : t("agents.model_custom");
+    } catch { loadedFor = null; }
+  };
+  model.addEventListener("focus", loadModels);
+  command.addEventListener("change", loadModels);
+  loadModels();
+  return row;
+}
+
+function agentRows() {
+  return [...document.querySelectorAll("#agents-list .agent-row")];
+}
+
+// The agents found on this computer: one click adds one. Already added ones show a check mark.
+function renderDetected() {
+  const added = new Set(agentRows().map((r) => agentProgram(r.querySelector(".agent-command").value)));
+  const found = agentsUi.detected.filter((d) => d.found);
+  const missing = agentsUi.detected.filter((d) => !d.found);
+  $("#agents-detected").replaceChildren(...(found.length ? found.map((d) => {
+    const done = added.has(d.program);
+    const b = el("button", { type: "button", class: "agent-chip" + (done ? " added" : ""), disabled: done, title: d.path, dir: "auto" },
+      done ? `✓ ${d.name}` : `+ ${d.name}`);
+    b.onclick = () => addAgent(d);
+    return b;
+  }) : [el("span", { class: "hint" }, t("agents.none_found"))]));
+  const miss = $("#agents-missing");
+  miss.hidden = !missing.length;
+  miss.textContent = missing.length ? t("agents.missing", { names: missing.map((d) => d.name).join(" · ") }) : "";
+}
+
+function renderAgentsState(s) {
+  $("#agents-commands-off").hidden = s.commands_on;
+  const n = (s.agents || []).length;
+  $("#agents-state").textContent = n && s.commands_on ? t("agents.state", { n: fa(n) }) : t("agents.state_off");
+  $("#rstep-agents").classList.toggle("done", !!n && s.commands_on);
+  renderAgentTasks(s.tasks || []);
+}
+
+function renderAgents(s) {
+  agentsUi.presets = s.presets || {};
+  agentsUi.detected = s.detected || [];
+  agentsUi.geminiFolders = s.gemini_folders || [];
+  $("#agents-list").replaceChildren(...(s.agents || []).map((a) => agentRow(a)));
+  renderDetected();
+  renderAgentsState(s);
+}
+
+async function loadAgents() {
+  $("#agents-msg").textContent = "";
+  try { renderAgents(await api("/agents")); } catch {}
+}
+
+function addAgent(d) {
+  const taken = new Set(agentRows().map((r) => r.querySelector(".agent-name").value.trim().toLowerCase()));
+  let name = d.name;
+  for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${d.name} ${i}`;
+  const row = agentRow({ name, command: d.command, model: "", folder: "" });
+  $("#agents-list").append(row);
+  saveAgents();
+  row.querySelector(".agent-model").focus();
+}
+
+// Every change is saved at once (no Save button). The rows stay as they are, so typing isn't interrupted.
+let agentsSaveSeq = 0;
+async function saveAgents() {
+  const agents = agentRows().map((r) => ({
+    name: r.querySelector(".agent-name").value.trim(),
+    command: r.querySelector(".agent-command").value.trim(),
+    model: r.querySelector(".agent-model").value.trim(),
+    folder: r.querySelector(".agent-folder").value.trim(),
+  }));
+  const seq = ++agentsSaveSeq;
+  const msg = $("#agents-msg");
+  renderDetected();
+  try {
+    const s = await api("/agents", { method: "PUT", json: { agents } });
+    if (seq !== agentsSaveSeq) return;
+    msg.classList.remove("error");
+    msg.textContent = t("agents.saved");
+    renderAgentsState(s);
+  } catch (err) {
+    if (seq !== agentsSaveSeq) return;
+    msg.textContent = t("agents.not_saved", { why: err.message });
+    msg.classList.add("error");
+  }
+}
+
+$("#agents-list").addEventListener("change", (e) => { if (e.target.matches("input")) saveAgents(); });
+
+$("#agents-custom").addEventListener("click", () => {
+  const row = agentRow({ name: t("agents.custom_name"), command: "", model: "", folder: "" }, { custom: true });
+  $("#agents-list").append(row);
+  row.querySelector(".agent-command").focus();
+});
+
+$("#agents-rescan").addEventListener("click", async () => {
+  try { agentsUi.detected = (await api("/agents")).detected || []; renderDetected(); } catch {}
+});
+
+function renderAgentTasks(list) {
+  const box = $("#agents-tasks-box");
+  if (!box) return;
+  box.hidden = !list.length;
+  $("#agents-tasks").replaceChildren(...list.map((k) => {
+    const mins = Math.max(0, Math.round((Date.now() / 1000 - k.started) / 60));
+    const state = k.running ? t("agents.running", { min: fa(mins) })
+      : (k.code === 0 && !k.stopped && !k.timed_out) ? t("agents.finished") : t("agents.not_finished");
+    const stop = el("button", { type: "button" }, t("agents.stop"));
+    stop.onclick = async () => {
+      stop.disabled = true;
+      try { renderAgentTasks((await api(`/agents/tasks/${k.id}/stop`, { method: "POST" })).tasks); } catch (err) { notify(err.message); }
+    };
+    return el("li", {}, el("b", { dir: "auto" }, k.agent), k.model ? el("span", { class: "hint", dir: "ltr" }, ` (${k.model})`) : null, ": ", el("span", { dir: "auto" }, k.title), " ",
+      el("span", { class: "hint" }, state), k.note_id ? el("span", { class: "hint" }, " · " + t("agents.note", { id: fa(k.note_id) })) : null,
+      " ", k.running ? stop : null);
   }));
 }
 
@@ -1950,6 +2385,7 @@ async function refreshGeminiRequests() {
   panel.hidden = !s.pending.length && !alerts.length;
   document.title = s.pending.length ? `(${fa(s.pending.length)}) ${greq.baseTitle}` : greq.baseTitle;
   renderProcesses(s.processes || []);
+  renderAgentTasks(s.agent_tasks || []);
   updateNotesBadge(s.notes_open || 0);
   if ($("#notes-dialog").open && s.notes_open !== greq.notesOpen) loadNotes();
   greq.notesOpen = s.notes_open;
@@ -2155,10 +2591,8 @@ function renderRemote(s) {
   const inst = s.install || { state: "idle" };
   const installing = inst.state === "downloading";
 
-  // step 1: the tunnel tool
-  $("#rstep-1-state").textContent = s.cloudflared ? t("remote.ready") : "";
-  $("#rstep-1").classList.toggle("done", s.cloudflared);
-  $("#rstep-1-body").hidden = s.cloudflared;
+  // first time only: the tunnel tool
+  $("#rstep-1").hidden = !!s.cloudflared;
   const manual = s.can_install === false; // not Windows: the user installs cloudflared (macOS: Homebrew)
   $("#remote-manual").hidden = !manual;
   $("#remote-install-hint").textContent = manual ? s.install_hint || "" : "";
@@ -2176,23 +2610,23 @@ function renderRemote(s) {
   }
   $("#remote-install-state").classList.toggle("error", inst.state === "error");
 
-  // step 2: on / off
-  $("#rstep-2").classList.toggle("disabled", !s.cloudflared);
-  $("#rstep-2").classList.toggle("done", on && s.reachable === true);
+  // the hero: the line from Gemini to ConvoHub, and the one main button
+  const hero = $("#rhero");
+  hero.classList.toggle("on", on);
+  hero.classList.toggle("live", on && s.reachable === true);
+  hero.classList.toggle("bad", on && s.reachable === false);
+  $("#rwire-label").textContent = !on ? t("remote.wire_off")
+    : s.reachable === true ? t("remote.wire_on") : s.reachable === false ? t("remote.unreachable") : t("remote.preparing");
   $("#remote-toggle").disabled = !s.cloudflared && !on;
   $("#remote-toggle").textContent = on ? t("remote.turn_off") : t("connect.remote.turn_on");
   $("#remote-toggle").classList.toggle("primary", !on);
-  $("#remote-toggle").classList.toggle("danger", on);
-  $("#rstep-2-state").textContent = on ? (s.reachable === true ? t("remote.reachable") : s.reachable === false ? t("remote.unreachable") : t("remote.preparing")) : "";
-  $("#remote-state").textContent = !on ? (s.cloudflared ? t("remote.off") : t("remote.do_step1"))
+  $("#remote-state").textContent = !on ? (s.cloudflared ? "" : t("remote.do_step1"))
     : s.reachable === true ? t("remote.on_since", { time: s.started_at })
     : s.reachable === false ? s.reach_detail
     : t("remote.checking", { detail: s.reach_detail || "" });
 
-  // step 3: connect Gemini
-  $("#rstep-3").classList.toggle("disabled", !on);
-  $("#remote-on").hidden = !on;
-  $("#remote-off-hint").hidden = on;
+  // while on: the address, revealed under the hero
+  setReveal($("#remote-on"), on);
   if (on) $("#remote-url").textContent = s.url;
   $("#remote-next-quick").hidden = s.mode === "fixed";
   $("#remote-next-fixed").hidden = s.mode !== "fixed";
@@ -2240,6 +2674,7 @@ $("#remote-toggle").addEventListener("click", async (e) => {
 
 function renderFixed(f) {
   for (const r of document.querySelectorAll('input[name="rfixed-mode"]')) r.checked = r.value === f.mode;
+  $("#rfixed-summary").textContent = t(f.mode === "fixed" ? "rfixed.sum_fixed" : "rfixed.sum_quick");
   $("#rfixed-fields").hidden = f.mode !== "fixed";
   $("#rfixed-hint").innerHTML = t("rfixed.hint", { port: f.port });
   if (document.activeElement !== $("#rfixed-host")) $("#rfixed-host").value = f.host;
@@ -2677,6 +3112,10 @@ $("#btn-lang").addEventListener("click", () =>
 
 (async () => {
   await I18N.init(); // the saved language (a new install saves the browser's); fills data-i18n texts
+  // "Choose…" buttons next to the folder fields (the system's own folder dialog)
+  $("#set-folders").after(folderPickButton($("#set-folders"), { title: t("settings.folders") }));
+  $("#rfiles-folders").after(folderPickButton($("#rfiles-folders"), { title: t("folder.pick_gemini_title"), onPick: () => $("#rfiles-save").click() }));
+  $("#backup-folder").after(folderPickButton($("#backup-folder"), { title: t("backup.folder"), onPick: () => $("#backup-folder-save").click() }));
   if (I18N.platform === "darwin") { // path examples in this system's style (index.html has the Windows ones)
     $("#set-folders").placeholder = "/Users/me/Projects/MyApp";
     $("#set-skills").placeholder = "~/.claude/skills";

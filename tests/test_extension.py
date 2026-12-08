@@ -117,3 +117,32 @@ def test_other_websites_are_kept_out(client):
     own = client.post("/api/import/paste", json={"text": "hello there"},
                       headers={"Origin": f"http://127.0.0.1:{config.PORT}"})
     assert own.status_code == 200
+
+
+GROK = "https://grok.com/c/xyz"
+
+
+def test_page_text_fallback_then_real_messages(client):
+    # The site changed and no messages could be told apart: the whole conversation text is kept as one block.
+    res = client.post("/api/extension/sync", headers=EXT, json={
+        "url": GROK, "title": "Grok chat", "full": True, "text": "Question?\n\n\n\nAnswer.\nGrok can make mistakes."}).json()
+    assert res["mode"] == "page_text"
+    conv = client.get(f"/api/conversations/{res['id']}").json()
+    assert conv["raw_text"] == "Question?\n\nAnswer." and conv["messages"] == [] and conv["source"] == "grok"
+    status = client.get("/api/extension/status", headers=EXT, params={"url": GROK}).json()
+    assert status["known"] and status["messages"] == 0
+    # Once the messages are found again, they replace the block of text.
+    again = client.post("/api/extension/sync", headers=EXT, json={
+        "url": GROK, "full": True, "messages": msgs(("user", "Question?"), ("assistant", "Answer."))}).json()
+    assert again["id"] == res["id"] and again["total"] == 2
+    assert len(client.get(f"/api/conversations/{res['id']}").json()["messages"]) == 2
+
+
+def test_page_text_never_replaces_separate_messages(client):
+    first = client.post("/api/extension/sync", headers=EXT, json={
+        "url": GROK, "full": True, "messages": msgs(("user", "q"), ("assistant", "a"))}).json()
+    res = client.post("/api/extension/sync", headers=EXT, json={"url": GROK, "full": True, "text": "whole page"}).json()
+    assert res == {"id": first["id"], "mode": "kept", "added": 0, "total": 2}
+    # and an automatic (not full) update never sends page text in the first place
+    auto = client.post("/api/extension/sync", headers=EXT, json={"url": "https://grok.com/c/other", "text": "page"})
+    assert auto.status_code == 400

@@ -78,7 +78,8 @@
     if (!st.data.supported) { host.style.display = "none"; return; }
     host.style.display = "";
     known = st.data.known;
-    if (known) show(t("synced", { n: st.data.messages }), "synced", t("syncedTitle"));
+    if (known && !st.data.messages) show(t("syncedText"), "synced", t("pageTextTitle"));
+    else if (known) show(t("synced", { n: st.data.messages }), "synced", t("syncedTitle"));
     else show(t("send"));
   }
 
@@ -92,14 +93,19 @@
         await X.loadFullHistory((n) => show(t("loadingN", { n })));
       }
       const data = X.extract();
+      let text = "";
       if (!data || !data.messages.length) {
         // Send ConvoHub a structure-only report of this page (no message text) so the selectors can be fixed.
         const report = { ...X.diagnose(), extensionVersion: chrome.runtime.getManifest().version };
         const sent = await ask({ type: "diagnose", payload: report });
-        show(t("noMessages"), "error", sent.ok ? t("diagSaved") : t("diagRetry"));
-        return;
+        // Only on a click (full), never in automatic updates: keep the conversation as one block of text.
+        text = full && data ? X.pageText() : "";
+        if (text.length < 40) {
+          show(t("noMessages"), "error", sent.ok ? t("diagSaved") : t("diagRetry"));
+          return;
+        }
       }
-      const res = await ask({ type: "sync", payload: { ...data, full } });
+      const res = await ask({ type: "sync", payload: { ...data, full, ...(text ? { text } : {}) } });
       if (!res.ok) {
         show(res.offline ? t("offlineShort") : res.unpaired ? t("unpaired") : t("error"), "error", res.error);
         return;
@@ -113,8 +119,11 @@
         replaced: t("replaced", { n: r.total }),
         unchanged: t("synced", { n: r.total }),
         unaligned: t("unaligned"),
+        page_text: t("pageText"),
+        kept: t("kept"),
       }[r.mode];
-      show(msg, r.mode === "unaligned" ? "error" : "synced");
+      const warn = ["unaligned", "page_text", "kept"].includes(r.mode);
+      show(msg, warn ? "error" : "synced", r.mode === "page_text" ? t("pageTextTitle") : "");
     } finally {
       busy = false;
       btn.disabled = false;

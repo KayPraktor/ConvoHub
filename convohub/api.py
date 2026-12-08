@@ -720,8 +720,10 @@ class ExtMessage(BaseModel):
 class ExtSyncIn(BaseModel):
     url: str = Field(max_length=2000)
     title: str | None = Field(None, max_length=500)
-    messages: list[ExtMessage] = Field(max_length=5000)
+    messages: list[ExtMessage] = Field(default_factory=list, max_length=5000)
     full: bool = False
+    # When the messages couldn't be told apart: the text of the conversation area (stored like a paste).
+    text: str | None = Field(None, max_length=3_000_000)
 
 
 @router.post("/extension/sync")
@@ -729,7 +731,8 @@ def extension_sync(body: ExtSyncIn, x_convohub_client: str | None = Header(None)
     _require_extension(x_convohub_client)
     try:
         with db.session() as conn:
-            return ext_import.sync(conn, body.url, body.title, [m.model_dump() for m in body.messages], body.full)
+            return ext_import.sync(conn, body.url, body.title, [m.model_dump() for m in body.messages], body.full,
+                                   page_text=body.text)
     except ext_import.SyncError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -1007,6 +1010,75 @@ def set_remote_files(body: RemoteFilesIn):
         raise HTTPException(400, str(exc)) from exc
 
 
+# ---------- agents Gemini can hand tasks to (delegate.py, DECISIONS #91) ----------
+
+class AgentsIn(BaseModel):
+    agents: list[dict]
+
+
+def _agents_state(conn) -> dict:
+    from . import delegate
+    s = agent_cfg.load(conn)
+    return {"agents": s.get("delegate_agents") or [], "presets": delegate.PRESETS, "detected": delegate.detect(),
+            "gemini_folders": s["remote_folders"],
+            "commands_on": bool(s["remote_commands"]), "tasks": delegate.list_tasks(),
+            "max_minutes": delegate.MAX_RUN_S // 60}
+
+
+@router.get("/agents")
+def get_agents():
+    with db.session() as conn:
+        return _agents_state(conn)
+
+
+@router.put("/agents")
+def put_agents(body: AgentsIn):
+    try:
+        with db.session() as conn:
+            agent_cfg.save(conn, {"delegate_agents": body.agents})
+            return _agents_state(conn)
+    except agent_cfg.SettingsError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+class AgentModelsIn(BaseModel):
+    command: str = Field(max_length=2000)
+
+
+class PickFolderIn(BaseModel):
+    title: str = Field("", max_length=200)
+    start: str = Field("", max_length=1000)
+
+
+@router.post("/pick-folder")
+def pick_folder(body: PickFolderIn):
+    """The system's "choose a folder" dialog (folder_picker.py). Blocks until the user chooses or cancels.
+    POST: only ConvoHub's own page may open it (origin check in main.py)."""
+    from . import folder_picker
+    if not folder_picker.supported():
+        return {"supported": False, "path": None}
+    try:
+        return {"supported": True, "path": folder_picker.pick(body.title, body.start)}
+    except folder_picker.Busy as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
+@router.post("/agents/models")
+def agent_models(body: AgentModelsIn):
+    """Model names to pick from for an agent's command (POST: it may run `opencode models`, and only POSTs are
+    origin-checked)."""
+    from . import delegate
+    return delegate.model_suggestions(body.command)
+
+
+@router.post("/agents/tasks/{task_id}/stop")
+def stop_agent_task(task_id: str):
+    from . import delegate
+    if not delegate.stop(task_id):
+        _not_found()
+    return {"tasks": delegate.list_tasks()}
+
+
 class RemoteAutoIn(BaseModel):
     mode: str = Field(pattern="^(off|1h|session)$")
 
@@ -1025,7 +1097,9 @@ def remote_requests():
     with db.session() as conn:
         notes_open = worknotes.open_count(conn)
     from .remote import remote as tunnel
+    from . import delegate
     return {**remote_access.list_requests(), "processes": remote_access.list_processes(), "notes_open": notes_open,
+            "agent_tasks": delegate.list_tasks(),
             "alerts": list(tunnel.alerts), "remote_mode": tunnel.mode if tunnel.running else None}
 
 

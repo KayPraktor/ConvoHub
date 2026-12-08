@@ -199,29 +199,74 @@
 <dialog id="settings-dialog">
   <div class="dialog-body">
     <h2 data-i18n="settings.title"></h2>
-    <label class="field"><span data-i18n="settings.folders"></span>
-      <span class="hint" data-i18n-html="settings.folders_hint"></span>
-      <textarea id="set-folders" rows="3" dir="ltr" placeholder="D:\Projects\MyApp"></textarea>
-    </label>
-    <label class="field"><span data-i18n="settings.skills"></span>
-      <span class="hint" data-i18n-html="settings.skills_hint"></span>
-      <textarea id="set-skills" rows="2" dir="ltr" placeholder="%USERPROFILE%\.claude\skills"></textarea>
-    </label>
-    <ul id="set-skill-list" class="skill-list"></ul>
-    <label class="field"><span data-i18n-html="settings.mcp"></span>
-      <span class="hint" data-i18n="settings.mcp_hint"></span>
-      <textarea id="set-mcp" rows="7" dir="ltr" placeholder='{"mcpServers": {"name": {"command": "uv", "args": ["..."]}}}'></textarea>
-    </label>
-    <div class="field"><span data-i18n="settings.always"></span>
-      <span class="hint" data-i18n="settings.always_hint"></span>
-      <ul id="set-always" class="skill-list"></ul>
-    </div>
-    <div class="field"><span data-i18n="settings.ext"></span>
-      <span class="hint" data-i18n-html="settings.ext_hint"></span>
-      <div class="row">
-        <input id="set-ext-id" type="text" dir="ltr" placeholder="abcdefghijklmnopabcdefghijklmnop">
-        <button type="button" id="set-ext-save" data-i18n="settings.ext_save"></button>
-      </div>
+    <div class="rlist">
+        <div class="rrow open" id="set-row-folders">
+          <button type="button" class="rrow-head" aria-expanded="true">
+            <span class="ricon" aria-hidden="true">⌂</span>
+            <span class="rrow-title"><span data-i18n="settings.folders"></span><small data-i18n="settings.folders_sub"></small></span>
+            <span class="rstep-state" id="set-folders-state"></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal open"><div><div class="rrow-inner">
+            <p class="hint" data-i18n-html="settings.folders_hint"></p>
+            <textarea id="set-folders" rows="3" dir="ltr" spellcheck="false" placeholder="D:\Projects\MyApp" data-i18n-aria-label="settings.folders"></textarea>
+            <p class="hint" data-i18n="settings.one_per_line"></p>
+          </div></div></div>
+        </div>
+        <div class="rrow" id="set-row-skills">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon" aria-hidden="true">✎</span>
+            <span class="rrow-title"><span data-i18n="settings.skills"></span><small data-i18n="settings.skills_sub"></small></span>
+            <span class="rstep-state" id="set-skills-state"></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <p class="hint" data-i18n-html="settings.skills_hint"></p>
+            <textarea id="set-skills" rows="2" dir="ltr" spellcheck="false" placeholder="%USERPROFILE%\.claude\skills" data-i18n-aria-label="settings.skills"></textarea>
+            <p class="hint" data-i18n="settings.one_per_line"></p>
+            <ul id="set-skill-list" class="skill-list"></ul>
+          </div></div></div>
+        </div>
+        <div class="rrow" id="set-row-mcp">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon" aria-hidden="true">⧉</span>
+            <span class="rrow-title"><span data-i18n="settings.mcp"></span><small data-i18n="settings.mcp_sub"></small></span>
+            <span class="rstep-state" id="set-mcp-state"></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <p class="hint" data-i18n-html="settings.mcp_format"></p>
+            <textarea id="set-mcp" rows="7" dir="ltr" spellcheck="false" placeholder='{{"mcpServers": {{"name": {{"command": "uv", "args": ["..."]}}}}}}' data-i18n-aria-label="settings.mcp"></textarea>
+            <p class="hint" data-i18n="settings.mcp_hint"></p>
+          </div></div></div>
+        </div>
+        <div class="rrow" id="set-row-always">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon" aria-hidden="true">✓</span>
+            <span class="rrow-title"><span data-i18n="settings.always"></span><small data-i18n="settings.always_sub"></small></span>
+            <span class="rstep-state" id="set-always-state"></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <p class="hint" data-i18n="settings.always_hint"></p>
+            <ul id="set-always" class="skill-list"></ul>
+          </div></div></div>
+        </div>
+        <div class="rrow" id="set-row-ext">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon" aria-hidden="true">⬡</span>
+            <span class="rrow-title"><span data-i18n="settings.ext"></span><small data-i18n="settings.ext_sub"></small></span>
+            <span class="rstep-state" id="set-ext-state"></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <p class="hint" data-i18n-html="settings.ext_hint"></p>
+            <div class="row">
+              <input id="set-ext-id" type="text" dir="ltr" spellcheck="false" placeholder="abcdefghijklmnopabcdefghijklmnop" data-i18n-aria-label="settings.ext">
+              <button type="button" id="set-ext-save" data-i18n="settings.ext_save"></button>
+            </div>
+          </div></div></div>
+        </div>
     </div>
     <div id="settings-error" class="error" hidden></div>
     <div class="dialog-actions">
@@ -260,60 +305,147 @@
       <button type="button" class="tab" data-ctab="remote" data-i18n="connect.tab_remote"></button>
     </div>
     <section data-cpane="ext" class="connect-pane">
-      <p class="hint" data-i18n="connect.ext.intro"></p>
-      <ol class="howto">
-        <li><span data-i18n="connect.ext.step1"></span> <code id="ext-dir" dir="ltr"></code>
-          <div class="row-btns"><button type="button" id="ext-open" data-i18n="connect.ext.open_folder"></button><button type="button" class="copy" data-copy-from="ext-dir" data-i18n="connect.ext.copy_path"></button></div></li>
-        <li data-i18n-html="connect.ext.step2"></li>
-        <li data-i18n-html="connect.ext.step3"></li>
-        <li data-i18n-html="connect.ext.step4"></li>
-        <li data-i18n-html="connect.ext.step5"></li>
-        <li data-i18n="connect.ext.step6"></li>
-      </ol>
-      <div id="ext-state" class="hint"></div>
+      <div class="rstatus" id="ext-status"><span class="rstatus-dot" aria-hidden="true"></span><span id="ext-state"></span></div>
+      <p class="rlead" data-i18n="connect.ext.intro"></p>
+      <details class="rmore rsteps-box" id="ext-steps">
+        <summary data-i18n="connect.ext.steps"></summary>
+        <ol class="howto rsteps">
+          <li><span data-i18n="connect.ext.step1"></span> <code id="ext-dir" dir="ltr"></code>
+            <div class="row-btns"><button type="button" id="ext-open" data-i18n="connect.ext.open_folder"></button><button type="button" class="copy" data-copy-from="ext-dir" data-i18n="connect.ext.copy_path"></button></div></li>
+          <li data-i18n-html="connect.ext.step2"></li>
+          <li data-i18n-html="connect.ext.step3"></li>
+          <li data-i18n-html="connect.ext.step4"></li>
+          <li data-i18n-html="connect.ext.step5"></li>
+          <li data-i18n="connect.ext.step6"></li>
+        </ol>
+      </details>
     </section>
     <section data-cpane="mcp" class="connect-pane" hidden>
-      <p class="hint" data-i18n="connect.mcp.intro"></p>
-      <div class="snippet"><h3>Claude Code <span class="hint" data-i18n="connect.mcp.run_once"></span></h3><pre id="mcp-claude" dir="ltr"></pre><button type="button" class="copy" data-copy-from="mcp-claude" data-i18n="common.copy"></button></div>
-      <div class="snippet"><h3>Hermes <span class="hint" data-i18n="connect.mcp.run_once"></span></h3><pre id="mcp-hermes" dir="ltr"></pre><button type="button" class="copy" data-copy-from="mcp-hermes" data-i18n="common.copy"></button></div>
-      <div class="snippet"><h3>OpenCode <span class="hint" data-i18n-html="connect.mcp.opencode_where"></span></h3><pre id="mcp-opencode" dir="ltr"></pre><button type="button" class="copy" data-copy-from="mcp-opencode" data-i18n="common.copy"></button></div>
-      <div class="snippet"><h3>Cline <span class="hint" data-i18n-html="connect.mcp.cline_where"></span></h3><pre id="mcp-cline" dir="ltr"></pre><button type="button" class="copy" data-copy-from="mcp-cline" data-i18n="common.copy"></button></div>
-    </section>
-    <section data-cpane="remote" class="connect-pane" hidden>
-      <p class="hint" data-i18n-html="connect.remote.intro"></p>
-      <div class="remote-warn">
-        <b data-i18n="connect.remote.warn_title"></b>
-        <ul>
-          <li data-i18n-html="connect.remote.warn1"></li>
-          <li data-i18n="connect.remote.warn2"></li>
-          <li data-i18n="connect.remote.warn3"></li>
-        </ul>
-      </div>
-
-      <div class="rstep" id="rstep-1">
-        <div class="rstep-head"><span class="rstep-n" data-i18n="connect.remote.n1"></span><b data-i18n="connect.remote.step1_title"></b><span class="rstep-state" id="rstep-1-state"></span></div>
-        <div class="rstep-body" id="rstep-1-body">
-          <p class="hint" data-i18n-html="connect.remote.step1_hint"></p>
-          <div class="remote-row">
-            <button type="button" id="remote-install" class="primary" data-i18n="connect.remote.install"></button>
-            <div class="progress" id="remote-progress" hidden><div id="remote-progress-bar"></div></div>
-            <span id="remote-install-state" class="hint"></span>
-          </div>
-          <!-- where ConvoHub can't install cloudflared itself (macOS: Homebrew) -->
-          <div id="remote-manual" hidden>
-            <p class="hint" id="remote-install-hint"></p>
-            <div class="snippet" id="remote-brew-box" hidden><pre id="remote-brew" dir="ltr">brew install cloudflared</pre><button type="button" class="copy" data-copy-from="remote-brew" data-i18n="common.copy"></button></div>
-            <button type="button" id="remote-recheck" class="primary" data-i18n="connect.remote.check_again"></button>
-          </div>
+      <p class="rlead" data-i18n="connect.mcp.intro"></p>
+      <div class="rlist">
+        <div class="rrow" id="mcp-row-claude">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon ricon-letter" aria-hidden="true">C</span>
+            <span class="rrow-title"><span>Claude Code</span><small data-i18n="connect.mcp.cmd_once"></small></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <div class="rcode"><pre id="mcp-claude" dir="ltr"></pre><button type="button" class="copy" data-copy-from="mcp-claude" data-i18n="common.copy"></button></div>
+          </div></div></div>
+        </div>
+        <div class="rrow" id="mcp-row-hermes">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon ricon-letter" aria-hidden="true">H</span>
+            <span class="rrow-title"><span>Hermes</span><small data-i18n="connect.mcp.cmd_once"></small></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <div class="rcode"><pre id="mcp-hermes" dir="ltr"></pre><button type="button" class="copy" data-copy-from="mcp-hermes" data-i18n="common.copy"></button></div>
+          </div></div></div>
+        </div>
+        <div class="rrow" id="mcp-row-opencode">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon ricon-letter" aria-hidden="true">O</span>
+            <span class="rrow-title"><span>OpenCode</span><small data-i18n="connect.mcp.in_file"></small></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <p class="hint" data-i18n-html="connect.mcp.opencode_where"></p>
+            <div class="rcode"><pre id="mcp-opencode" dir="ltr"></pre><button type="button" class="copy" data-copy-from="mcp-opencode" data-i18n="common.copy"></button></div>
+          </div></div></div>
+        </div>
+        <div class="rrow" id="mcp-row-cline">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon ricon-letter" aria-hidden="true">C</span>
+            <span class="rrow-title"><span>Cline</span><small data-i18n="connect.mcp.in_cline"></small></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <p class="hint" data-i18n-html="connect.mcp.cline_where"></p>
+            <div class="rcode"><pre id="mcp-cline" dir="ltr"></pre><button type="button" class="copy" data-copy-from="mcp-cline" data-i18n="common.copy"></button></div>
+          </div></div></div>
         </div>
       </div>
+    </section>
+    <section data-cpane="remote" class="connect-pane" hidden>
+      <!-- the connection at a glance: one line from Gemini to ConvoHub, one main button (DECISIONS #95) -->
+      <div class="rhero" id="rhero">
+        <div class="rlink" aria-hidden="true">
+          <div class="rnode rnode-gem"><span class="rdot">G</span>Gemini</div>
+          <div class="rwire"><span class="rwire-label" id="rwire-label"></span></div>
+          <div class="rnode rnode-hub"><span class="rdot">C</span>ConvoHub</div>
+        </div>
+        <div class="rhero-row">
+          <div class="rhero-text">
+            <p><span data-i18n="connect.remote.lead"></span> <button type="button" class="link-btn" id="rhow-btn" aria-expanded="false" aria-controls="rhow" data-i18n="connect.remote.how"></button></p>
+            <span id="remote-state" class="hint"></span>
+          </div>
+          <button type="button" id="remote-toggle" class="primary" data-i18n="connect.remote.turn_on"></button>
+        </div>
 
-      <div class="rstep" id="rstep-2">
-        <div class="rstep-head"><span class="rstep-n" data-i18n="connect.remote.n2"></span><b data-i18n="connect.remote.step2_title"></b><span class="rstep-state" id="rstep-2-state"></span></div>
-        <div class="rstep-body">
-          <!-- temporary trycloudflare.com address, or a fixed one on the user's own domain (DECISIONS #84) -->
+        <div class="rreveal" id="rhow"><div>
+          <div class="rhow">
+            <p class="hint" data-i18n-html="connect.remote.intro"></p>
+            <div class="remote-warn">
+              <b data-i18n="connect.remote.warn_title"></b>
+              <ul>
+                <li data-i18n-html="connect.remote.warn1"></li>
+                <li data-i18n="connect.remote.warn2"></li>
+                <li data-i18n="connect.remote.warn3"></li>
+              </ul>
+            </div>
+          </div>
+        </div></div>
+
+        <!-- first time only: the tunnel tool (hidden once it's there) -->
+        <div class="rsetup" id="rstep-1">
+          <div class="rstep-body" id="rstep-1-body">
+            <p><b data-i18n="connect.remote.step1_title"></b> <span class="rstep-state" id="rstep-1-state"></span></p>
+            <p class="hint" data-i18n-html="connect.remote.step1_hint"></p>
+            <div class="remote-row">
+              <button type="button" id="remote-install" class="primary" data-i18n="connect.remote.install"></button>
+              <div class="progress" id="remote-progress" hidden><div id="remote-progress-bar"></div></div>
+              <span id="remote-install-state" class="hint"></span>
+            </div>
+            <!-- where ConvoHub can't install cloudflared itself (macOS: Homebrew) -->
+            <div id="remote-manual" hidden>
+              <p class="hint" id="remote-install-hint"></p>
+              <div class="snippet" id="remote-brew-box" hidden><pre id="remote-brew" dir="ltr">brew install cloudflared</pre><button type="button" class="copy" data-copy-from="remote-brew" data-i18n="common.copy"></button></div>
+              <button type="button" id="remote-recheck" class="primary" data-i18n="connect.remote.check_again"></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- while on: the address and how to add it in Gemini -->
+        <div class="rreveal" id="remote-on"><div>
+          <div class="remote-url-row">
+            <pre id="remote-url" dir="ltr"></pre>
+            <button type="button" class="copy" data-copy-from="remote-url" data-i18n="connect.remote.copy_url"></button>
+          </div>
+          <ol class="howto">
+            <li data-i18n-html="connect.remote.gemini1"></li>
+            <li data-i18n-html="connect.remote.gemini2"></li>
+            <li data-i18n-html="connect.remote.gemini3"></li>
+            <li data-i18n-html="connect.remote.gemini4"></li>
+          </ol>
+          <p class="hint" id="remote-next-quick" data-i18n="connect.remote.next_time"></p>
+          <div id="remote-next-fixed" hidden>
+            <p class="hint" data-i18n="connect.remote.fixed_next"></p>
+            <div class="remote-row">
+              <button type="button" id="rfixed-new-secret" data-i18n="connect.remote.new_secret"></button>
+              <span class="hint" data-i18n="connect.remote.new_secret_hint"></span>
+            </div>
+          </div>
+          <details class="rmore">
+            <summary data-i18n="connect.remote.calls_title"></summary>
+            <ul id="remote-calls" class="remote-calls"></ul>
+          </details>
+        </div></div>
+
+        <!-- temporary trycloudflare.com address, or a fixed one on the user's own domain (DECISIONS #84) -->
+        <details class="rmore" id="rfixed-details">
+          <summary><span data-i18n="connect.remote.addr_type"></span>: <span id="rfixed-summary"></span></summary>
           <div class="rfiles-group" id="rfixed-box">
-            <b data-i18n="connect.remote.addr_type"></b>
             <label class="inline mem-switch"><input type="radio" name="rfixed-mode" value="quick"> <span data-i18n="connect.remote.mode_quick"></span></label>
             <label class="inline mem-switch"><input type="radio" name="rfixed-mode" value="fixed"> <span data-i18n="connect.remote.mode_fixed"></span></label>
             <div id="rfixed-fields" class="rfixed-fields" hidden>
@@ -336,83 +468,111 @@
               </div>
             </div>
           </div>
-          <div class="remote-row">
-            <button type="button" id="remote-toggle" class="primary" data-i18n="connect.remote.turn_on"></button>
-            <span id="remote-state" class="hint"></span>
-          </div>
-        </div>
+        </details>
       </div>
 
-      <div class="rstep" id="rstep-3">
-        <div class="rstep-head"><span class="rstep-n" data-i18n="connect.remote.n3"></span><b data-i18n="connect.remote.step3_title"></b></div>
-        <div class="rstep-body" id="remote-on" hidden>
-          <div class="remote-url-row">
-            <pre id="remote-url" dir="ltr"></pre>
-            <button type="button" class="copy primary" data-copy-from="remote-url" data-i18n="connect.remote.copy_url"></button>
-          </div>
-          <ol class="howto">
-            <li data-i18n-html="connect.remote.gemini1"></li>
-            <li data-i18n-html="connect.remote.gemini2"></li>
-            <li data-i18n-html="connect.remote.gemini3"></li>
-            <li data-i18n-html="connect.remote.gemini4"></li>
-          </ol>
-          <p class="hint" id="remote-next-quick" data-i18n="connect.remote.next_time"></p>
-          <div id="remote-next-fixed" hidden>
-            <p class="hint" data-i18n="connect.remote.fixed_next"></p>
-            <div class="remote-row">
-              <button type="button" id="rfixed-new-secret" data-i18n="connect.remote.new_secret"></button>
-              <span class="hint" data-i18n="connect.remote.new_secret_hint"></span>
+      <h3 class="rgroup-title" data-i18n="connect.remote.can_do"></h3>
+      <div class="rlist">
+        <!-- what Gemini may do on this computer (each part off by default; DECISIONS #81, #82) -->
+        <div class="rrow" id="rstep-files">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon" aria-hidden="true">⌂</span>
+            <span class="rrow-title"><span data-i18n="connect.remote.files_title"></span><small data-i18n="connect.remote.files_sub"></small></span>
+            <span class="rstep-state" id="rfiles-state"></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <div class="rfiles-group">
+              <b data-i18n="connect.remote.where"></b>
+              <label class="inline mem-switch"><input type="radio" name="rfiles-scope" value="folders"> <span data-i18n="connect.remote.scope_folders"></span></label>
+              <textarea id="rfiles-folders" rows="2" dir="ltr" spellcheck="false" data-i18n-placeholder="connect.remote.files_ph"></textarea>
+              <label class="inline mem-switch"><input type="radio" name="rfiles-scope" value="computer"> <span data-i18n="connect.remote.scope_computer"></span></label>
+              <details class="rfiles-protected"><summary data-i18n="connect.remote.protected_title"></summary><p class="hint" data-i18n="connect.remote.protected_hint"></p><pre id="rfiles-protected" dir="ltr"></pre></details>
             </div>
-          </div>
-          <h3 class="remote-calls-title" data-i18n="connect.remote.calls_title"></h3>
-          <ul id="remote-calls" class="remote-calls"></ul>
+            <div class="rfiles-group rswitches">
+              <b data-i18n="connect.remote.what"></b>
+              <label class="inline mem-switch"><input type="checkbox" id="rfiles-enabled"> <span data-i18n="connect.remote.files_enable"></span></label>
+              <label class="inline mem-switch"><input type="checkbox" id="rfiles-changes"> <span data-i18n="connect.remote.allow_changes"></span></label>
+              <label class="inline mem-switch"><input type="checkbox" id="rfiles-commands"> <span data-i18n="connect.remote.allow_commands"></span></label>
+              <p class="hint warn-text rcmd-warn" data-i18n-html="connect.remote.commands_warn"></p>
+              <label class="inline mem-switch"><input type="checkbox" id="rfiles-notes"> <span data-i18n="connect.remote.allow_notes"></span></label>
+            </div>
+            <!-- every change is saved at once (app.js); the button stays for the keyboard and as a fallback -->
+            <div class="remote-row rsave-row">
+              <button type="button" id="rfiles-save" class="primary" data-i18n="common.save" hidden></button>
+              <span id="rfiles-msg" class="hint" aria-live="polite"></span>
+            </div>
+            <div class="rfiles-group" id="rprocs-box" hidden>
+              <b data-i18n="connect.remote.processes"></b>
+              <ul id="rprocs" class="remote-calls"></ul>
+            </div>
+            <details class="rmore"><summary data-i18n="common.more"></summary>
+              <p class="hint" data-i18n-html="connect.remote.files_hint"></p>
+              <p class="hint" data-i18n-html="connect.remote.files_try"></p>
+            </details>
+          </div></div></div>
         </div>
-        <p class="hint" id="remote-off-hint" data-i18n="connect.remote.off_hint"></p>
-      </div>
 
-      <!-- optional: what Gemini may do on this computer (each part off by default; DECISIONS #81, #82) -->
-      <div class="rstep" id="rstep-files">
-        <div class="rstep-head"><span class="rstep-n">+</span><b data-i18n="connect.remote.files_title"></b><span class="rstep-state" id="rfiles-state"></span></div>
-        <div class="rstep-body">
-          <p class="hint" data-i18n-html="connect.remote.files_hint"></p>
-          <div class="rfiles-group">
-            <b data-i18n="connect.remote.where"></b>
-            <label class="inline mem-switch"><input type="radio" name="rfiles-scope" value="folders"> <span data-i18n="connect.remote.scope_folders"></span></label>
-            <textarea id="rfiles-folders" rows="3" dir="ltr" spellcheck="false" data-i18n-placeholder="connect.remote.files_ph"></textarea>
-            <label class="inline mem-switch"><input type="radio" name="rfiles-scope" value="computer"> <span data-i18n="connect.remote.scope_computer"></span></label>
-            <details class="rfiles-protected"><summary data-i18n="connect.remote.protected_title"></summary><p class="hint" data-i18n="connect.remote.protected_hint"></p><pre id="rfiles-protected" dir="ltr"></pre></details>
-          </div>
-          <div class="rfiles-group">
-            <b data-i18n="connect.remote.what"></b>
-            <label class="inline mem-switch"><input type="checkbox" id="rfiles-enabled"> <span data-i18n="connect.remote.files_enable"></span></label>
-            <label class="inline mem-switch"><input type="checkbox" id="rfiles-changes"> <span data-i18n="connect.remote.allow_changes"></span></label>
-            <label class="inline mem-switch"><input type="checkbox" id="rfiles-commands"> <span data-i18n="connect.remote.allow_commands"></span></label>
-            <label class="inline mem-switch"><input type="checkbox" id="rfiles-notes"> <span data-i18n="connect.remote.allow_notes"></span></label>
-            <p class="hint warn-text" data-i18n-html="connect.remote.commands_warn"></p>
-          </div>
-          <div class="remote-row">
-            <button type="button" id="rfiles-save" class="primary" data-i18n="common.save"></button>
-            <span id="rfiles-msg" class="hint"></span>
-          </div>
-          <div class="rfiles-group">
-            <b data-i18n="connect.remote.approval"></b>
+        <!-- agents on this computer Gemini can hand a task to (DECISIONS #91) -->
+        <div class="rrow" id="rstep-agents">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon" aria-hidden="true">✦</span>
+            <span class="rrow-title"><span data-i18n="agents.title"></span><small data-i18n="agents.sub"></small></span>
+            <span class="rstep-state" id="agents-state"></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
+            <p class="hint warn-text" id="agents-commands-off" hidden data-i18n="agents.commands_off"></p>
+            <div class="agents-found">
+              <div class="agents-found-head"><b data-i18n="agents.found"></b>
+                <button type="button" id="agents-rescan" class="agents-rescan" data-i18n="agents.rescan"></button></div>
+              <div id="agents-detected" class="agents-detected"></div>
+              <p class="hint" id="agents-missing" hidden></p>
+            </div>
+            <div id="agents-list" class="agents-list"></div>
+            <div class="remote-row">
+              <button type="button" id="agents-custom" data-i18n="agents.custom"></button>
+              <span id="agents-msg" class="hint" aria-live="polite"></span>
+            </div>
+            <div class="rfiles-group" id="agents-tasks-box" hidden>
+              <b data-i18n="agents.tasks"></b>
+              <ul id="agents-tasks" class="remote-calls"></ul>
+            </div>
+            <details class="rmore"><summary data-i18n="common.more"></summary>
+              <p class="hint" data-i18n-html="agents.hint"></p>
+              <p class="hint" data-i18n-html="agents.how"></p>
+              <p class="hint warn-text" data-i18n-html="agents.warn"></p>
+            </details>
+          </div></div></div>
+        </div>
+
+        <div class="rrow" id="rstep-approve">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon" aria-hidden="true">✓</span>
+            <span class="rrow-title"><span data-i18n="connect.remote.approval"></span><small data-i18n="connect.remote.approval_sub"></small></span>
+            <span class="rstep-state ok" id="rauto-summary"></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
             <select id="rauto-mode">
               <option value="off" data-i18n="connect.remote.auto_off"></option>
               <option value="1h" data-i18n="connect.remote.auto_1h"></option>
               <option value="session" data-i18n="connect.remote.auto_session"></option>
             </select>
             <span id="rauto-state" class="hint"></span>
-          </div>
-          <div class="rfiles-group" id="rprocs-box" hidden>
-            <b data-i18n="connect.remote.processes"></b>
-            <ul id="rprocs" class="remote-calls"></ul>
-          </div>
-          <div class="rfiles-group">
-            <b data-i18n="connect.remote.history"></b>
+          </div></div></div>
+        </div>
+
+        <div class="rrow" id="rstep-history">
+          <button type="button" class="rrow-head" aria-expanded="false">
+            <span class="ricon" aria-hidden="true">↺</span>
+            <span class="rrow-title"><span data-i18n="connect.remote.history"></span><small data-i18n="connect.remote.history_sub"></small></span>
+            <span class="rchev" aria-hidden="true">‹</span>
+          </button>
+          <div class="rreveal"><div><div class="rrow-inner">
             <p class="hint" data-i18n="connect.remote.history_hint"></p>
-            <div><button type="button" id="ghistory-open" data-i18n="connect.remote.history_open"></button></div>
-          </div>
-          <p class="hint" data-i18n-html="connect.remote.files_try"></p>
+            <button type="button" id="ghistory-open" data-i18n="connect.remote.history_open"></button>
+          </div></div></div>
         </div>
       </div>
       <div id="remote-error" class="error" hidden></div>
@@ -465,11 +625,12 @@
 <dialog id="notes-dialog" class="wide">
   <div class="dialog-body">
     <h2 data-i18n="notes.title"></h2>
-    <p class="hint" data-i18n-html="notes.intro"></p>
-    <div class="notes-filter" role="radiogroup">
-      <label class="inline"><input type="radio" name="notes-show" value="open" checked> <span data-i18n="notes.show_open"></span></label>
-      <label class="inline"><input type="radio" name="notes-show" value="done"> <span data-i18n="notes.show_done"></span></label>
-      <label class="inline"><input type="radio" name="notes-show" value="all"> <span data-i18n="notes.show_all"></span></label>
+    <p class="rlead"><span data-i18n="notes.lead"></span></p>
+    <details class="rmore rmore-top"><summary data-i18n="common.more"></summary><p class="hint" data-i18n-html="notes.intro"></p></details>
+    <div class="seg notes-filter" role="radiogroup">
+      <label><input type="radio" name="notes-show" value="open" checked><span data-i18n="notes.show_open"></span></label>
+      <label><input type="radio" name="notes-show" value="done"><span data-i18n="notes.show_done"></span></label>
+      <label><input type="radio" name="notes-show" value="all"><span data-i18n="notes.show_all"></span></label>
     </div>
     <div id="notes-list" class="notes-list"></div>
     <details class="notes-new">
@@ -489,7 +650,9 @@
   <div class="dialog-body">
     <h2 data-i18n="memory.title"></h2>
     <p class="hint" data-i18n-html="memory.intro"></p>
+    <div class="rswitches rswitch-card">
     <label class="inline mem-switch"><input type="checkbox" id="memory-enabled"> <span data-i18n="memory.enabled"></span></label>
+    </div>
     <form id="memory-add" class="mem-add">
       <input id="memory-input" type="text" maxlength="500" data-i18n-placeholder="memory.input_ph" autocomplete="off">
       <button type="submit" class="primary" data-i18n="memory.add"></button>

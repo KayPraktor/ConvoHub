@@ -41,6 +41,8 @@ async def lifespan(app: FastAPI):
     await asyncio.to_thread(remote.stop)  # the public address never outlives ConvoHub
     from . import remote_access
     await asyncio.to_thread(remote_access.stop_all)  # nor do the programs Gemini started
+    from . import delegate
+    await asyncio.to_thread(delegate.stop_all)  # nor the agents Gemini handed tasks to (their report says so)
 
 
 app = FastAPI(title="ConvoHub", version=__version__, lifespan=lifespan)

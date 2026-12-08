@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ConvoHub",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Send the chat you have open (Gemini, ChatGPT, Claude, Grok) to your local ConvoHub library, keep it up to date, and bring ConvoHub chats back.",
   "permissions": ["storage"],
   "host_permissions": ["http://127.0.0.1/*", "http://localhost/*"],

@@ -34,8 +34,11 @@
     },
     "grok.com": {
       source: "grok",
-      user: '[class*="items-end"] .message-bubble',
-      assistant: '[class*="items-start"] .message-bubble',
+      // Nov 2026 layout: data-testid="user-message" (text in [data-bubble-text]) / "assistant-message";
+      // the older class-based bubbles stay as a second choice.
+      user: '[data-testid="user-message"] [data-bubble-text], [data-testid="user-message"], ' +
+        '[class*="items-end"] .message-bubble',
+      assistant: '[data-testid="assistant-message"], [class*="items-start"] .message-bubble',
       composer: 'form textarea, div.ProseMirror[contenteditable="true"], form [contenteditable="true"]',
       title: () => document.title.replace(/\s*[-|]\s*Grok\s*$/i, ""),
     },
@@ -48,7 +51,22 @@
     // ChatGPT: source chips / copy buttons are <button>s; "Worked for 9s" is the reasoning summary
     "[data-conversation-transcript] button, [data-markdown-text-style] button, [data-chatgpt-copy-reference], " +
     "[data-message-content-controls], [data-cot], " +
-    "[data-assistant-reasoning-summary] { display: none !important; }";
+    "[data-assistant-reasoning-summary], " +
+    // Grok: action rows under messages, the reasoning trace, timestamps; any site: parts marked not-to-copy
+    '[data-testid="response-footer-actions"], [data-testid="user-message-actions"], ' +
+    '[data-testid="conversation-trace-slot"], [data-bot-row-timestamp], [data-no-copy], [data-pdf-exclude] ' +
+    "{ display: none !important; }";
+
+  // When a site's own selectors find nothing (the site changed its page): attribute names that chat apps
+  // commonly use for "who wrote this", independent of class names.
+  const GENERIC = {
+    user: ["user-message", "human-message"].map((v) => `[data-testid="${v}"]`).concat(
+      ["data-message-author-role", "data-message-role", "data-role", "data-author", "data-sender", "data-speaker"]
+        .flatMap((a) => [`[${a}="user"]`, `[${a}="human"]`])).join(", "),
+    assistant: ["assistant-message", "bot-message", "ai-message", "model-message"].map((v) => `[data-testid="${v}"]`).concat(
+      ["data-message-author-role", "data-message-role", "data-role", "data-author", "data-sender", "data-speaker"]
+        .flatMap((a) => [`[${a}="assistant"]`, `[${a}="bot"]`, `[${a}="model"]`, `[${a}="ai"]`])).join(", "),
+  };
 
   function site() {
     return SITES[location.hostname.replace(/^www\./, "")] || null;
@@ -74,12 +92,45 @@
     return out;
   }
 
-  function nodes(s) {
-    const u = innermost(deepAll(s.user));
-    const a = innermost(deepAll(s.assistant));
+  function read(sel) {
+    const u = innermost(deepAll(sel.user));
+    const a = innermost(deepAll(sel.assistant));
     const all = u.map((e) => ["user", e]).concat(a.map((e) => ["assistant", e]));
     all.sort((x, y) => (x[1].compareDocumentPosition(y[1]) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
     return all;
+  }
+
+  // The site's own selectors first; if they miss one side of the conversation (the site changed),
+  // the generic attribute names. Only a read with both sides counts as a conversation.
+  const bothSides = (all) => all.some((x) => x[0] === "user") && all.some((x) => x[0] === "assistant");
+  function nodes(s) {
+    const own = read(s);
+    if (bothSides(own)) return own;
+    const generic = read(GENERIC);
+    if (bothSides(generic)) return generic;
+    return [];
+  }
+
+  // Last resort when no messages can be told apart: the text of the conversation area, without the
+  // sidebar, the message box and the buttons. ConvoHub stores it as one block of text, like a paste.
+  function pageText() {
+    const hide = document.createElement("style");
+    hide.textContent = JUNK_CSS + ' nav, aside, form, footer, button, textarea, [role="navigation"], ' +
+      '[role="dialog"], [role="menu"], [contenteditable="true"] { display: none !important; }';
+    document.head.appendChild(hide);
+    try {
+      const textLen = (e) => (e.innerText || "").trim().length;
+      const areas = Array.from(document.querySelectorAll(
+        '[role="log"], [data-testid*="transcript" i], [data-testid*="conversation" i], main, [role="main"]'));
+      // the smallest area that still holds most of the page's text: the conversation, not the whole app
+      const main = document.querySelector('main, [role="main"]') || document.body;
+      const total = textLen(main);
+      const fits = areas.filter((e) => textLen(e) >= total * 0.6).sort((a, b) => textLen(a) - textLen(b));
+      const box = fits[0] || main;
+      return (box.innerText || "").replace(/\n{3,}/g, "\n\n").trim();
+    } finally {
+      hide.remove();
+    }
   }
 
   function extract() {
@@ -241,5 +292,5 @@
     return { ok: landed(), via: "insertText" };
   }
 
-  window.convohubExtract = { site, extract, countTurns, loadFullHistory, diagnose, composer, insertIntoComposer };
+  window.convohubExtract = { site, extract, pageText, countTurns, loadFullHistory, diagnose, composer, insertIntoComposer };
 })();

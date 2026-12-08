@@ -27,6 +27,11 @@
       appended: "{n} پیام جدید اضافه شد",
       replaced: "دوباره ذخیره شد ({n} پیام)",
       unaligned: "با نسخه‌ی قبلی جور نشد؛ برای فرستادن کامل کلیک کن",
+      pageText: "متن کل صفحه ذخیره شد (پیام‌ها جدا نشدن)",
+      pageTextTitle: "این سایت ظاهرش رو عوض کرده و پیام‌ها از هم جدا نشدن؛ برای همین متن کل گفتگو یه‌جا ذخیره شد. "
+        + "یه گزارش از ساختار صفحه (بدون متن پیام‌ها) هم توی ConvoHub ذخیره شد تا درستش کنیم.",
+      syncedText: "توی ConvoHub هست (متن کل صفحه)",
+      kept: "پیام‌ها جدا نشدن؛ نسخه‌ی قبلی توی ConvoHub دست نخورد",
       // content.js: the handoff button (a text ConvoHub prepared for this chat)
       hoPending: "گذاشتن متن ConvoHub توی جعبه‌ی پیام («{title}»)",
       hoPendingTitle: "متن رو توی جعبه‌ی پیام همین چت می‌ذاره. بعدش خودت نگاهش کن و Send رو بزن.",
@@ -74,6 +79,11 @@
       replaced: "Saved again ({n} messages)",
       replaced_one: "Saved again ({n} message)",
       unaligned: "Doesn't match the saved copy; click to send the whole chat",
+      pageText: "Saved the whole page text (messages not separated)",
+      pageTextTitle: "This site changed its layout and the messages couldn't be told apart, so the whole conversation "
+        + "was saved as one text. A report of the page structure (without the message text) was saved in ConvoHub so it can be fixed.",
+      syncedText: "In ConvoHub (whole page text)",
+      kept: "Messages couldn't be separated; the copy in ConvoHub was left as it was",
       hoPending: "Put the ConvoHub text in the message box (“{title}”)",
       hoPendingTitle: "Puts the text in this chat's message box. Then look it over and press Send yourself.",
       hoNothing: "No text is waiting",

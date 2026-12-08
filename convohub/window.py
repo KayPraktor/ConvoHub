@@ -33,6 +33,7 @@ _tray = None  # the pystray icon
 _server = None  # the uvicorn server, to stop it from the tray
 _told_tray = False  # the "still running here" notice is shown once per run
 _menus_on = False  # right-click menu and browser keys switched on (see _on_loaded)
+_hidden = False  # the window is hidden in the tray (closed with x, or started with the computer)
 
 
 # ---------- can we, and does the user want to ----------
@@ -110,15 +111,47 @@ def active() -> bool:
     return _win is not None
 
 
+def hidden() -> bool:
+    return _hidden
+
+
+def notify(text: str) -> bool:
+    """A notification next to the Windows clock (notify.py). False without a tray icon."""
+    tray = _tray
+    if tray is None:
+        return False
+    try:
+        tray.notify(text, "ConvoHub")
+        return True
+    except Exception:
+        return False
+
+
 # ---------- the running window ----------
+
+def pick_folder(start: str) -> str | None:
+    """The system's folder dialog over the window (folder_picker.py). None if cancelled or there is no window."""
+    win = _win
+    if win is None:
+        return None
+    import webview
+    from pathlib import Path
+    result = win.create_file_dialog(webview.FileDialog.FOLDER, directory=start)
+    if not result:
+        return None
+    path = result[0] if isinstance(result, (list, tuple)) else result
+    return str(Path(path)) if path and Path(path).is_dir() else None
+
 
 def show() -> bool:
     """Bring the window back (from the tray, or after ConvoHub was started again). False: there is none."""
+    global _hidden
     win = _win
     if win is None:
         return False
     try:
         win.show()
+        _hidden = False
         win.restore()  # if it was minimized
         _to_front(win)
     except Exception as exc:  # the window is closing
@@ -230,10 +263,12 @@ def _on_loaded() -> None:
 
 
 def _hide_soon() -> None:
+    global _hidden
     win = _win
     if win is not None:
         try:
             win.hide()
+            _hidden = True
         except Exception:
             pass
 
@@ -322,7 +357,7 @@ def run(server, url: str, visible: bool = True, ready=None, timeout: float = 30.
     ready(): True once the server answers. on_fail(): called if it never did (the reason is in the log).
     visible=False starts hidden in the tray (ConvoHub started with the computer).
     """
-    global _win, _tray, _server
+    global _win, _tray, _server, _hidden
     import webview
 
     _server = server
@@ -351,6 +386,7 @@ def run(server, url: str, visible: bool = True, ready=None, timeout: float = 30.
     win.events.loaded += _on_loaded
     with _lock:
         _win = win
+    _hidden = not visible
 
     try:
         _tray = _make_tray()
@@ -367,12 +403,17 @@ def run(server, url: str, visible: bool = True, ready=None, timeout: float = 30.
             pass
 
     threading.Thread(target=watch_server, name="convohub-watch", daemon=True).start()
+    if _tray is not None:
+        from . import notify as notify_mod
+        notify_mod.start_watching()  # new work notes / finished tasks -> a notification next to the clock
     icon = config.STATIC_DIR / "icon.ico"
     try:
         webview.start(gui="edgechromium", private_mode=False, storage_path=str(storage), icon=str(icon))
     finally:
         with _lock:
             _win = None
+        from . import notify as notify_mod
+        notify_mod.stop_watching()
         if _tray is not None:
             try:
                 _tray.stop()

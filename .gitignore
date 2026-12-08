@@ -25,3 +25,7 @@ node_modules/
 build/
 dist/
 packaging/Output/
+
+# Java crash logs (other programs on this machine can drop them here)
+hs_err_pid*.log
+replay_pid*.log
